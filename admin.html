@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>教師監考與管理後台 — 生活科技線上測驗系統</title>
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <style>
     :root {
@@ -225,23 +224,48 @@
       <div class="badge b-blue" style="margin-bottom:10px;">🔐 教師監考與管理後台</div>
       <h2 style="margin:0 0 8px;">生活科技線上測驗系統</h2>
       <p style="color:var(--muted); font-size:0.9rem; margin:0 0 18px;">
-        使用 Google 帳號登入（系統自動比對課表「二年級生活科技」授課教師與綁定信箱）。
+        輸入綁定信箱收取 6 碼動態驗證碼登入（系統自動從課表系統比對「二年級生活科技」授課教師與權限）。
       </p>
 
-      <div id="gisButtonWrap" style="display:flex; justify-content:center; min-height:44px; margin-bottom:12px;"></div>
+      <div id="otpStep1" style="text-align:left;">
+        <div class="field">
+          <label>教師聯絡信箱（Gmail 或學校公務信箱）</label>
+          <input type="email" id="loginEmailInput" placeholder="例如：teacher@fsjh.kh.edu.tw" autocomplete="email" onkeydown="if(event.key==='Enter')requestAdminOtp()" />
+        </div>
+        <button id="sendOtpBtn" class="btn btn-primary" style="width:100%; justify-content:center; padding:11px;" onclick="requestAdminOtp()">📧 寄送 6 碼驗證碼到手機/信箱</button>
+      </div>
+
+      <div id="otpStep2" style="display:none; text-align:left; margin-top:12px; background:#f8fafc; border:1px solid var(--border); border-radius:14px; padding:14px;">
+        <div style="font-size:0.86rem; color:var(--text); margin-bottom:10px;">已寄出驗證碼至 <strong id="otpSentEmailLabel"></strong>（5 分鐘內有效）</div>
+        <div class="field">
+          <label>請輸入信箱收到的 6 位數驗證碼</label>
+          <input type="text" id="loginOtpInput" inputmode="numeric" maxlength="6" placeholder="輸入 6 位數字" style="font-size:1.25rem; letter-spacing:4px; text-align:center; font-weight:800;" onkeydown="if(event.key==='Enter')verifyAdminOtp()" />
+        </div>
+        <div class="row">
+          <button class="btn btn-success" style="flex:1; justify-content:center;" onclick="verifyAdminOtp()">🔓 驗證並登入</button>
+          <button id="resendOtpBtn" class="btn btn-soft" onclick="requestAdminOtp()">重新寄送</button>
+        </div>
+        <div style="margin-top:8px; text-align:right;">
+          <button class="btn btn-soft" style="padding:4px 8px; font-size:0.78rem;" onclick="resetOtpFlow()">更換其他信箱</button>
+        </div>
+      </div>
 
       <div id="bindBox" style="display:none; text-align:left; background:#f8fafc; border:1px solid var(--border); border-radius:14px; padding:14px; margin-top:12px;">
         <div style="font-weight:800; color:var(--primary); margin-bottom:6px;">📌 首次認領綁定信箱</div>
         <div style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">已驗證信箱：<strong id="bindEmailLabel"></strong></div>
         <div class="field" id="bindSuperWrap" style="display:none;">
-          <label><input type="checkbox" id="claimSuperCheck" checked /> 系統尚無任何管理員，註冊為首位超級管理員 (`super_admin`)</label>
+          <label><input type="checkbox" id="claimSuperCheck" checked onchange="toggleBindTeacherSelect()" /> 系統尚無任何管理員，註冊為首位超級管理員 (<code>super_admin</code>)</label>
+        </div>
+        <div class="field" id="bindAdminNameWrap" style="display:none;">
+          <label>管理者顯示姓名</label>
+          <input type="text" id="bindAdminNameInput" placeholder="請輸入您的姓名" />
         </div>
         <div class="field" id="bindTeacherSelectWrap">
           <label>選擇課表上的授課教師姓名</label>
           <select id="bindTeacherSelect"></select>
         </div>
         <div class="field">
-          <label>輸入教師綁定驗證碼（或段考教師密碼）</label>
+          <label>輸入教師綁定驗證碼（預設 lt2026 或段考教師密碼）</label>
           <input type="password" id="bindCodeInput" placeholder="請輸入綁定碼" />
         </div>
         <button class="btn btn-primary" style="width:100%; justify-content:center;" onclick="submitTeacherBind()">✅ 完成綁定並登入</button>
@@ -568,7 +592,9 @@
   <script src="config.js"></script>
   <script>
     let adminToken = '';
-    let pendingIdToken = '';
+    let pendingBindTicket = '';
+    let pendingVerifiedEmail = '';
+    let otpCooldownTimer = null;
     let dashData = null;
     let currentLiveClass = '';
     let livePollHandle = null;
@@ -579,10 +605,11 @@
     let idleTimer = null;
 
     // ========================================================================
-    // Google GIS 初始化與 10 分鐘閒置自動登出
+    // Email 6 碼 OTP 初始化與 10 分鐘閒置自動登出
     // ========================================================================
     window.addEventListener('load', () => {
-      initGisButton();
+      const lastEmail = localStorage.getItem('techexam_last_admin_email');
+      if (lastEmail) document.getElementById('loginEmailInput').value = lastEmail;
       ['click', 'keydown', 'mousemove', 'scroll'].forEach(ev => {
         document.addEventListener(ev, resetIdleTimer, { passive: true });
       });
@@ -596,39 +623,91 @@
       }, 10 * 60 * 1000);
     }
 
-    function initGisButton() {
-      const cid = window.TECH_EXAM_CONFIG.GOOGLE_CLIENT_ID;
-      if (!window.google || !google.accounts || !cid || cid.includes('YOUR_GOOGLE_OAUTH_CLIENT_ID')) {
-        document.getElementById('gisButtonWrap').innerHTML =
-          `<div style="font-size:0.84rem; color:#b45309; background:#fffbeb; padding:10px; border-radius:10px;">⚠️ 尚未在 config.js 設定 GOOGLE_CLIENT_ID，請先設定 Google OAuth Client ID。</div>`;
-        return;
-      }
-      google.accounts.id.initialize({
-        client_id: cid,
-        callback: handleGoogleCredential
-      });
-      google.accounts.id.renderButton(
-        document.getElementById('gisButtonWrap'),
-        { theme: 'filled_blue', size: 'large', width: 300, text: 'signin_with' }
-      );
+    function startOtpCooldown(sec) {
+      if (otpCooldownTimer) clearInterval(otpCooldownTimer);
+      let left = sec || 60;
+      const btn = document.getElementById('resendOtpBtn');
+      btn.disabled = true;
+      btn.innerText = `重寄 (${left}s)`;
+      otpCooldownTimer = setInterval(() => {
+        left--;
+        if (left <= 0) {
+          clearInterval(otpCooldownTimer);
+          btn.disabled = false;
+          btn.innerText = '重新寄送';
+        } else {
+          btn.innerText = `重寄 (${left}s)`;
+        }
+      }, 1000);
     }
 
-    async function handleGoogleCredential(resp) {
-      pendingIdToken = resp.credential;
-      document.getElementById('authMsg').innerText = '驗證 Google 身分與課表權限中...';
+    async function requestAdminOtp() {
+      const email = document.getElementById('loginEmailInput').value.trim().toLowerCase();
+      if (!email) {
+        document.getElementById('authMsg').innerText = '請先輸入電子郵件信箱';
+        return;
+      }
+      const sendBtn = document.getElementById('sendOtpBtn');
+      sendBtn.disabled = true;
+      document.getElementById('authMsg').innerText = '寄送 6 碼驗證碼中...';
       try {
-        const res = await callGasApi('adminLoginWithGoogle', { idToken: pendingIdToken });
+        const res = await callGasApi('requestAdminEmailOtp', { email });
+        localStorage.setItem('techexam_last_admin_email', email);
+        pendingVerifiedEmail = res.email || email;
+        document.getElementById('authMsg').innerText = '';
+        document.getElementById('otpStep1').style.display = 'none';
+        document.getElementById('otpStep2').style.display = 'block';
+        document.getElementById('otpSentEmailLabel').innerText = res.maskedEmail || email;
+        document.getElementById('loginOtpInput').value = '';
+        document.getElementById('loginOtpInput').focus();
+        startOtpCooldown(res.cooldownSec || 60);
+      } catch (err) {
+        document.getElementById('authMsg').innerText = '❌ ' + err.message;
+      } finally {
+        sendBtn.disabled = false;
+      }
+    }
+
+    function resetOtpFlow() {
+      if (otpCooldownTimer) clearInterval(otpCooldownTimer);
+      document.getElementById('otpStep2').style.display = 'none';
+      document.getElementById('bindBox').style.display = 'none';
+      document.getElementById('otpStep1').style.display = 'block';
+      document.getElementById('authMsg').innerText = '';
+    }
+
+    function toggleBindTeacherSelect() {
+      const isSuper = document.getElementById('claimSuperCheck').checked &&
+        document.getElementById('bindSuperWrap').style.display !== 'none';
+      document.getElementById('bindAdminNameWrap').style.display = isSuper ? 'block' : 'none';
+      document.getElementById('bindTeacherSelectWrap').style.display = isSuper ? 'none' : 'block';
+    }
+
+    async function verifyAdminOtp() {
+      const email = pendingVerifiedEmail || document.getElementById('loginEmailInput').value.trim().toLowerCase();
+      const otp = document.getElementById('loginOtpInput').value.trim();
+      if (!/^\d{6}$/.test(otp)) {
+        document.getElementById('authMsg').innerText = '請輸入 6 位數字驗證碼';
+        return;
+      }
+      document.getElementById('authMsg').innerText = '驗證驗證碼與課表權限中...';
+      try {
+        const res = await callGasApi('verifyAdminEmailOtp', { email, otp });
         if (res.status === 'success') {
           onLoginSuccess(res);
         } else if (res.status === 'need_bind') {
+          pendingBindTicket = res.bindTicket;
           document.getElementById('authMsg').innerText = '';
+          document.getElementById('otpStep2').style.display = 'none';
           document.getElementById('bindBox').style.display = 'block';
           document.getElementById('bindEmailLabel').innerText = res.verifiedEmail;
           document.getElementById('bindSuperWrap').style.display = res.isFirstSetup ? 'block' : 'none';
+          document.getElementById('claimSuperCheck').checked = !!res.isFirstSetup;
           const sel = document.getElementById('bindTeacherSelect');
           sel.innerHTML = (res.eligibleTeachers || []).map(t =>
             `<option value="${t.tid}">${t.name}（任教：${t.classes.join(',')}）</option>`
           ).join('') || '<option value="">（課表尚未抓到二年級生活科技教師）</option>';
+          toggleBindTeacherSelect();
         }
       } catch (err) {
         document.getElementById('authMsg').innerText = '❌ ' + err.message;
@@ -638,8 +717,9 @@
     async function submitTeacherBind() {
       try {
         const res = await callGasApi('bindTeacherEmail', {
-          idToken: pendingIdToken,
+          bindTicket: pendingBindTicket,
           teacherId: document.getElementById('bindTeacherSelect').value,
+          teacherName: document.getElementById('bindAdminNameInput').value.trim(),
           bindCode: document.getElementById('bindCodeInput').value.trim(),
           claimSuper: document.getElementById('claimSuperCheck').checked
         });
@@ -650,7 +730,9 @@
     }
 
     async function onLoginSuccess(res) {
+      if (otpCooldownTimer) clearInterval(otpCooldownTimer);
       adminToken = res.adminToken;
+      pendingBindTicket = '';
       document.getElementById('authScreen').style.display = 'none';
       resetIdleTimer();
       await reloadDashboard();
@@ -659,9 +741,13 @@
     async function doLogout(msg) {
       if (livePollHandle) clearInterval(livePollHandle);
       if (idleTimer) clearTimeout(idleTimer);
+      if (otpCooldownTimer) clearInterval(otpCooldownTimer);
       try { if (adminToken) await callGasApi('adminLogout', { adminToken }); } catch (e) {}
       adminToken = '';
+      pendingBindTicket = '';
       document.getElementById('authScreen').style.display = 'flex';
+      document.getElementById('otpStep1').style.display = 'block';
+      document.getElementById('otpStep2').style.display = 'none';
       document.getElementById('bindBox').style.display = 'none';
       document.getElementById('authMsg').innerText = msg || '';
     }
@@ -1442,7 +1528,7 @@
     // ========================================================================
     function renderSuperSettings() {
       const s = dashData.settings;
-      const keys = ['systemStatus', 'activePaperId', 'allowedStudentGrades', 'studentSourceSsId', 'timetableSourceSsId', 'targetGradePrefix', 'targetSubjectKeyword', 'teacherBindCode', 'googleClientId', 'liveHeartbeatMode', 'tempStudentsJson'];
+      const keys = ['systemStatus', 'activePaperId', 'allowedStudentGrades', 'studentSourceSsId', 'timetableSourceSsId', 'targetGradePrefix', 'targetSubjectKeyword', 'teacherBindCode', 'liveHeartbeatMode', 'tempStudentsJson'];
       document.getElementById('superSettingsGrid').innerHTML = keys.map(k => `
         <div class="field"><label>${k}</label><input type="text" class="super-set-inp" data-key="${k}" value="${escapeHtml(s[k] || '')}" /></div>`).join('');
     }
