@@ -564,8 +564,9 @@
         <div class="field"><label>試卷名稱</label><input type="text" id="pEditTitle" placeholder="八年級生活科技期末考 A 卷" /></div>
         <div class="field"><label>測驗模式</label><select id="pEditMode"><option value="T">正式測驗 (T · 限考1次+防作弊)</option><option value="P">練習模式 (P · 創客闖關+不限次)</option></select></div>
         <div class="field"><label>組卷方式</label><select id="pEditType" onchange="togglePaperSpecType()"><option value="fixed">手動挑題固定卷 (fixed)</option><option value="blueprint">藍圖條件靜態抽題 (blueprint)</option><option value="dynamic_blueprint">藍圖每人動態抽題 (dynamic_blueprint)</option></select></div>
-        <div class="field"><label>滿分</label><input type="number" id="pEditScore" value="100" /></div>
+        <div class="field"><label>滿分</label><input type="number" id="pEditScore" value="100" oninput="updatePaperPickSummary()" /></div>
         <div class="field"><label>限時秒數（0＝不限時）</label><input type="number" id="pEditTime" value="0" /></div>
+        <div class="field" id="pTargetCountWrap"><label>限定題數（0＝不限，＞0 須符合題數才能儲存）</label><input type="number" id="pEditTargetCount" value="0" min="0" oninput="updatePaperPickSummary()" /></div>
       </div>
       <div class="row" style="margin-bottom:10px; font-size:0.84rem;">
         <label><input type="checkbox" id="pEditShowWrong" checked /> 交卷立即顯示錯題正解</label>
@@ -574,9 +575,26 @@
         <label><input type="checkbox" id="pEditSplit" checked /> 平板分割偵測</label>
         <label><input type="checkbox" id="pEditSeqLock" /> 不可回頭模式</label>
       </div>
-      <div id="pFixedPicker" style="max-height:220px; overflow-y:auto; border:1px solid var(--border); border-radius:10px; padding:8px;"></div>
-      <div id="pBlueprintBox" style="display:none;">
-        <div class="field"><label>藍圖規則 JSON（例：[{"unit":"電與控制","diff":"all","count":15}]）</label><textarea id="pBlueprintJson" rows="3">[{"unit":"all","diff":"all","count":20}]</textarea></div>
+      <div id="pFixedBox">
+        <div class="row" style="justify-content:space-between; background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:8px 10px; margin-bottom:8px;">
+          <div class="row">
+            <select id="pFixedUnitFilter" onchange="renderFixedQuestionPicker()" style="padding:4px 8px; font-size:0.82rem;"></select>
+            <button type="button" class="btn btn-soft" style="padding:4px 8px; font-size:0.78rem;" onclick="batchCheckFixedPicker(true)">全選篩選</button>
+            <button type="button" class="btn btn-soft" style="padding:4px 8px; font-size:0.78rem;" onclick="batchCheckFixedPicker(false)">清空全部</button>
+            <button type="button" class="btn btn-warn" style="padding:4px 8px; font-size:0.78rem;" onclick="randomPickFixedQuestions()">🎲 隨機抽選題數</button>
+          </div>
+          <span id="pPickSummaryBadge" class="badge b-blue">已選 0 題</span>
+        </div>
+        <div id="pFixedPicker" style="max-height:220px; overflow-y:auto; border:1px solid var(--border); border-radius:10px; padding:8px;"></div>
+      </div>
+      <div id="pBlueprintBox" style="display:none; border:1px solid var(--border); border-radius:10px; padding:10px; background:#f8fafc;">
+        <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+          <strong style="font-size:0.88rem;">🎯 藍圖抽題條件產生器</strong>
+          <span id="pBpTotalBadge" class="badge b-blue">總抽題數：0 題</span>
+        </div>
+        <div id="pBlueprintRows" style="margin-bottom:8px;"></div>
+        <button type="button" class="btn btn-soft" style="padding:4px 10px; font-size:0.8rem; margin-bottom:8px;" onclick="addBlueprintRuleRow()">➕ 新增一組抽題條件</button>
+        <div class="field" style="margin-bottom:0;"><label>藍圖規則 JSON（與上方條件自動同步）</label><textarea id="pBlueprintJson" rows="2" oninput="updateBlueprintSummaryFromJson()">[{"unit":"all","diff":"all","count":20}]</textarea></div>
       </div>
       <div class="row" style="justify-content:flex-end; margin-top:12px;">
         <button class="btn btn-soft" onclick="closeModal('paperModal')">取消</button>
@@ -1469,22 +1487,35 @@
       const isSuper = dashData.profile.role === 'super_admin';
       const myClasses = dashData.profile.myClasses || [];
 
+      const getPaperQCountLabel = (p) => {
+        if (!Array.isArray(p.specParsed)) return '0 題';
+        if (p.specParsed.length > 0 && typeof p.specParsed[0] === 'object') {
+          const sum = p.specParsed.reduce((s, r) => s + (parseInt(r.count, 10) || 0), 0);
+          return `抽 ${sum} 題`;
+        }
+        return `${p.specParsed.length} 題`;
+      };
+
       document.getElementById('papersTable').innerHTML = `
-        <thead><tr><th>試卷ID</th><th>名稱</th><th>模式</th><th>組卷方式</th><th>滿分 / 限時</th><th>顯示正解</th><th>操作</th></tr></thead>
-        <tbody>${dashData.papers.map(p => `
+        <thead><tr><th>試卷ID</th><th>名稱</th><th>模式</th><th>組卷 / 題數</th><th>滿分 / 限時</th><th>顯示正解</th><th>操作</th></tr></thead>
+        <tbody>${dashData.papers.map(p => {
+          const isActiveDef = (p.paperId === dashData.settings.activePaperId);
+          return `
           <tr>
-            <td><code>${p.paperId}</code> ${p.paperId === dashData.settings.activePaperId ? '<span class="badge b-amber">全域預設</span>' : ''}</td>
+            <td><code>${p.paperId}</code> ${isActiveDef ? '<span class="badge b-amber">全域預設</span>' : ''}</td>
             <td><strong>${escapeHtml(p.title)}</strong></td>
             <td>${p.mode === 'P' ? '🎮 練習' : '📝 測驗'}</td>
-            <td>${p.assembleType}</td>
+            <td>${p.assembleType} <span class="badge b-blue">${getPaperQCountLabel(p)}</span></td>
             <td>${p.totalScore} / ${p.timeLimitSec ? p.timeLimitSec + 's' : '不限'}</td>
             <td>${p.showWrongAfterSubmit ? '✅ 是' : '🔒 否'}</td>
             <td class="row">
               <button class="btn btn-soft" style="padding:4px 8px;" onclick="openPaperEditor('${p.paperId}')">編輯</button>
               <button class="btn btn-soft" style="padding:4px 8px;" onclick="previewPaper('${p.paperId}')">👁️ 預覽/列印</button>
               ${isSuper ? `<button class="btn btn-primary" style="padding:4px 8px;" onclick="setAsDefaultPaper('${p.paperId}')">設為預設</button>` : ''}
+              <button class="btn btn-danger" style="padding:4px 8px;" ${isActiveDef ? 'disabled title="全域預設試卷不可直接刪除"' : ''} onclick="deletePaperConfirm('${p.paperId}','${escapeHtml(p.title)}')">🗑️ 刪除</button>
             </td>
-          </tr>`).join('')}</tbody>`;
+          </tr>`;
+        }).join('')}</tbody>`;
 
       const paperOpts = (cur) => `<option value="FOLLOW_DEFAULT" ${cur === 'FOLLOW_DEFAULT' ? 'selected' : ''}>跟隨全域預設</option>` +
         dashData.papers.map(p => `<option value="${p.paperId}" ${p.paperId === cur ? 'selected' : ''}>${escapeHtml(p.title)} (${p.mode})</option>`).join('');
@@ -1508,6 +1539,9 @@
         }).join('')}</tbody>`;
     }
 
+    let editingSelectedQIds = new Set();
+    let editingBlueprintRules = [{ unit: 'all', diff: 'all', count: 20 }];
+
     async function openPaperEditor(paperId = '') {
       if (masterBankList.length === 0) await loadMasterBank();
       const p = paperId ? dashData.papers.find(x => x.paperId === paperId) : null;
@@ -1517,37 +1551,160 @@
       document.getElementById('pEditType').value = p ? p.assembleType : 'fixed';
       document.getElementById('pEditScore').value = p ? p.totalScore : 100;
       document.getElementById('pEditTime').value = p ? p.timeLimitSec : 0;
+      document.getElementById('pEditTargetCount').value = 0;
       document.getElementById('pEditShowWrong').checked = p ? p.showWrongAfterSubmit : true;
       document.getElementById('pEditWatermark').checked = p ? p.watermark : true;
       document.getElementById('pEditBlur').checked = p ? p.blurOnHide : true;
       document.getElementById('pEditSplit').checked = p ? p.splitViewGuard : true;
       document.getElementById('pEditSeqLock').checked = p ? p.sequentialLock : false;
 
-      const selectedSet = new Set(p && Array.isArray(p.specParsed) && typeof p.specParsed[0] === 'string' ? p.specParsed : []);
-      document.getElementById('pFixedPicker').innerHTML = masterBankList.filter(q => q.status !== '停用').map(q => `
-        <label style="display:block; padding:4px; border-bottom:1px solid #f1f5f9; font-size:0.84rem; cursor:pointer;">
-          <input type="checkbox" class="paper-q-chk" value="${q.id}" ${selectedSet.has(q.id) ? 'checked' : ''} />
-          <code>${q.id}</code> [${escapeHtml(q.unit)}] ${escapeHtml(q.question)}
-        </label>`).join('');
+      editingSelectedQIds = new Set(p && Array.isArray(p.specParsed) && typeof p.specParsed[0] === 'string' ? p.specParsed : []);
+
+      // 填充固定挑題的單元篩選
+      const units = [...new Set(masterBankList.filter(q => q.status !== '停用').map(q => q.unit).filter(Boolean))];
+      document.getElementById('pFixedUnitFilter').innerHTML =
+        `<option value="ALL">全部單元 (${masterBankList.filter(q => q.status !== '停用').length} 題)</option>` +
+        units.map(u => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
+
+      renderFixedQuestionPicker();
 
       if (p && Array.isArray(p.specParsed) && typeof p.specParsed[0] === 'object') {
-        document.getElementById('pBlueprintJson').value = JSON.stringify(p.specParsed);
+        editingBlueprintRules = p.specParsed.map(r => ({ unit: r.unit || 'all', diff: r.diff || 'all', count: parseInt(r.count, 10) || 10 }));
+      } else {
+        editingBlueprintRules = [{ unit: 'all', diff: 'all', count: 20 }];
       }
+      renderBlueprintRuleRows();
       togglePaperSpecType();
       document.getElementById('paperModal').style.display = 'flex';
     }
 
+    function renderFixedQuestionPicker() {
+      const unitFilter = document.getElementById('pFixedUnitFilter').value || 'ALL';
+      const activeBank = masterBankList.filter(q => q.status !== '停用' && (unitFilter === 'ALL' || q.unit === unitFilter));
+      document.getElementById('pFixedPicker').innerHTML = activeBank.map(q => `
+        <label style="display:block; padding:4px; border-bottom:1px solid #f1f5f9; font-size:0.84rem; cursor:pointer;">
+          <input type="checkbox" class="paper-q-chk" value="${q.id}" ${editingSelectedQIds.has(q.id) ? 'checked' : ''} onchange="onToggleFixedQ(this)" />
+          <code>${q.id}</code> [${escapeHtml(q.unit)}] ${escapeHtml(q.question)}
+        </label>`).join('') || '<div style="padding:10px; color:var(--muted);">此單元尚無可用題目</div>';
+      updatePaperPickSummary();
+    }
+
+    function onToggleFixedQ(chk) {
+      if (chk.checked) editingSelectedQIds.add(chk.value);
+      else editingSelectedQIds.delete(chk.value);
+      updatePaperPickSummary();
+    }
+
+    function batchCheckFixedPicker(checked) {
+      if (!checked) {
+        editingSelectedQIds.clear();
+      } else {
+        const unitFilter = document.getElementById('pFixedUnitFilter').value || 'ALL';
+        masterBankList.filter(q => q.status !== '停用' && (unitFilter === 'ALL' || q.unit === unitFilter))
+          .forEach(q => editingSelectedQIds.add(q.id));
+      }
+      renderFixedQuestionPicker();
+    }
+
+    function randomPickFixedQuestions() {
+      let targetN = parseInt(document.getElementById('pEditTargetCount').value, 10) || 0;
+      if (targetN <= 0) {
+        const raw = prompt('請輸入要從目前篩選範圍隨機抽選幾題？', '20');
+        if (!raw) return;
+        targetN = parseInt(raw, 10) || 0;
+        if (targetN <= 0) return;
+        document.getElementById('pEditTargetCount').value = targetN;
+      }
+      const unitFilter = document.getElementById('pFixedUnitFilter').value || 'ALL';
+      const pool = masterBankList.filter(q => q.status !== '停用' && (unitFilter === 'ALL' || q.unit === unitFilter)).map(q => q.id);
+      if (pool.length === 0) return alert('目前篩選範圍沒有可用題目');
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      editingSelectedQIds = new Set(pool.slice(0, Math.min(targetN, pool.length)));
+      renderFixedQuestionPicker();
+    }
+
+    function updatePaperPickSummary() {
+      const count = editingSelectedQIds.size;
+      const target = parseInt(document.getElementById('pEditTargetCount').value, 10) || 0;
+      const score = parseFloat(document.getElementById('pEditScore').value) || 100;
+      const perQ = count > 0 ? Math.round((score / count) * 10) / 10 : 0;
+      const badge = document.getElementById('pPickSummaryBadge');
+      if (!badge) return;
+      if (target > 0) {
+        badge.className = 'badge ' + (count === target ? 'b-green' : 'b-amber');
+        badge.innerText = `已選 ${count} / 限定 ${target} 題` + (count > 0 ? `（每題 ${perQ} 分）` : '');
+      } else {
+        badge.className = 'badge b-blue';
+        badge.innerText = `已選 ${count} 題` + (count > 0 ? `（每題 ${perQ} 分）` : '');
+      }
+    }
+
+    function renderBlueprintRuleRows() {
+      const units = [...new Set(masterBankList.filter(q => q.status !== '停用').map(q => q.unit).filter(Boolean))];
+      document.getElementById('pBlueprintRows').innerHTML = editingBlueprintRules.map((r, idx) => `
+        <div class="row" style="margin-bottom:6px; gap:6px;">
+          <select onchange="editingBlueprintRules[${idx}].unit=this.value; syncBlueprintJson();" style="padding:4px 8px; font-size:0.82rem;">
+            <option value="all" ${r.unit === 'all' ? 'selected' : ''}>全部單元</option>
+            ${units.map(u => `<option value="${escapeHtml(u)}" ${r.unit === u ? 'selected' : ''}>${escapeHtml(u)}</option>`).join('')}
+          </select>
+          <select onchange="editingBlueprintRules[${idx}].diff=this.value; syncBlueprintJson();" style="padding:4px 8px; font-size:0.82rem;">
+            <option value="all" ${r.diff === 'all' ? 'selected' : ''}>全部難度</option>
+            <option value="易" ${r.diff === '易' ? 'selected' : ''}>易</option>
+            <option value="中" ${r.diff === '中' ? 'selected' : ''}>中</option>
+            <option value="難" ${r.diff === '難' ? 'selected' : ''}>難</option>
+          </select>
+          <input type="number" min="1" value="${r.count}" oninput="editingBlueprintRules[${idx}].count=parseInt(this.value,10)||0; syncBlueprintJson();" style="width:78px; padding:4px 8px; font-size:0.82rem;" />
+          <span style="font-size:0.8rem;">題</span>
+          ${editingBlueprintRules.length > 1 ? `<button type="button" class="btn btn-soft" style="padding:3px 8px; font-size:0.76rem;" onclick="editingBlueprintRules.splice(${idx},1); renderBlueprintRuleRows();">✕</button>` : ''}
+        </div>`).join('');
+      syncBlueprintJson();
+    }
+
+    function addBlueprintRuleRow() {
+      editingBlueprintRules.push({ unit: 'all', diff: 'all', count: 5 });
+      renderBlueprintRuleRows();
+    }
+
+    function syncBlueprintJson() {
+      document.getElementById('pBlueprintJson').value = JSON.stringify(editingBlueprintRules);
+      updateBlueprintSummaryFromJson();
+    }
+
+    function updateBlueprintSummaryFromJson() {
+      try {
+        const arr = JSON.parse(document.getElementById('pBlueprintJson').value || '[]');
+        const total = Array.isArray(arr) ? arr.reduce((s, r) => s + (parseInt(r.count, 10) || 0), 0) : 0;
+        document.getElementById('pBpTotalBadge').innerText = `總抽題數：${total} 題`;
+      } catch (e) {
+        document.getElementById('pBpTotalBadge').innerText = 'JSON 格式錯誤';
+      }
+    }
+
     function togglePaperSpecType() {
       const t = document.getElementById('pEditType').value;
-      document.getElementById('pFixedPicker').style.display = (t === 'fixed') ? 'block' : 'none';
+      document.getElementById('pFixedBox').style.display = (t === 'fixed') ? 'block' : 'none';
+      document.getElementById('pTargetCountWrap').style.display = (t === 'fixed') ? 'block' : 'none';
       document.getElementById('pBlueprintBox').style.display = (t === 'fixed') ? 'none' : 'block';
     }
 
     async function savePaperFromModal() {
       const t = document.getElementById('pEditType').value;
-      const spec = (t === 'fixed')
-        ? Array.from(document.querySelectorAll('.paper-q-chk:checked')).map(c => c.value)
-        : JSON.parse(document.getElementById('pBlueprintJson').value || '[]');
+      let spec = [];
+      if (t === 'fixed') {
+        spec = Array.from(editingSelectedQIds);
+        const target = parseInt(document.getElementById('pEditTargetCount').value, 10) || 0;
+        if (spec.length === 0) return alert('請至少挑選 1 題！');
+        if (target > 0 && spec.length !== target) {
+          return alert(`您設定限定題數為 ${target} 題，但目前共勾選了 ${spec.length} 題，請調整題數或將「限定題數」改為 0（不限）`);
+        }
+      } else {
+        spec = JSON.parse(document.getElementById('pBlueprintJson').value || '[]');
+        const total = Array.isArray(spec) ? spec.reduce((s, r) => s + (parseInt(r.count, 10) || 0), 0) : 0;
+        if (total <= 0) return alert('藍圖抽題總題數必須大於 0！');
+      }
       const paper = {
         paperId: document.getElementById('pEditId').value.trim(),
         title: document.getElementById('pEditTitle').value.trim(),
@@ -1565,6 +1722,13 @@
       await callGasApi('savePaperBlueprint', { adminToken, paper });
       closeModal('paperModal');
       await reloadDashboard(paper.paperId);
+    }
+
+    async function deletePaperConfirm(paperId, title) {
+      if (!confirm(`確定要刪除試卷「${title}」（${paperId}）嗎？\n\n• 若有班級派發原本指定此卷，將自動改回「跟隨全域預設」。\n• 成績表內已作答的歷史紀錄不會被刪除。`)) return;
+      const res = await callGasApi('deletePaper', { adminToken, paperId });
+      alert(`已刪除試卷「${res.title}」`);
+      await reloadDashboard();
     }
 
     async function setAsDefaultPaper(paperId) {
