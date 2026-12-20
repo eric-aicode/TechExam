@@ -4,14 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>生活科技線上測驗系統</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet" />
   <style>
     :root {
       --primary: #2563eb;
       --primary-dark: #1d4ed8;
-      --accent: #0f766e;
-      --bg-grad: linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #0f766e 100%);
-      --card: rgba(255, 255, 255, 0.98);
-      --text: #0f172a;
+      --accent: #059669;
+      --bg-grad: linear-gradient(180deg, #fffbeb 0%, #eff6ff 52%, #e0f2fe 100%);
+      --card: linear-gradient(180deg, #fffdf9 0%, #f4faff 100%);
+      --text: #1e293b;
       --muted: #475569;
       --border: #e2e8f0;
       --opt-1: #ef4444;
@@ -25,13 +28,14 @@
     body {
       margin: 0;
       min-height: 100vh;
-      font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif;
       background: var(--bg-grad);
       color: var(--text);
       display: flex;
       justify-content: center;
       align-items: center;
       padding: 16px;
+      letter-spacing: 0.02em;
       -webkit-user-select: none;
       user-select: none;
       -webkit-touch-callout: none;
@@ -39,17 +43,67 @@
     input, textarea, select {
       -webkit-user-select: text;
       user-select: text;
+      font-family: inherit;
     }
 
     .app-shell {
       width: 100%;
-      max-width: 920px;
+      max-width: 960px;
       background: var(--card);
-      border-radius: 24px;
-      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.35);
-      padding: 26px;
+      border-radius: 28px;
+      border: 3px solid #fde68a;
+      box-shadow: 0 14px 36px rgba(251, 191, 36, 0.22), 0 8px 24px rgba(37, 99, 235, 0.08);
       position: relative;
       overflow: hidden;
+    }
+
+    /* 活潑科技體驗營風 Hero 橫幅（登入／練習大廳／結算時顯示） */
+    .hero-banner {
+      background: linear-gradient(135deg, #ff9a44 0%, #fc6076 50%, #6a82fb 100%);
+      padding: 18px 24px 16px;
+      text-align: center;
+      color: #ffffff;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero-deco {
+      position: absolute;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.36;
+      animation: gentleFloat 4.2s ease-in-out infinite;
+    }
+    .hero-deco-left { left: 16px; bottom: 4px; width: 90px; height: 90px; }
+    .hero-deco-right { right: 18px; bottom: 4px; width: 94px; height: 94px; animation-delay: 1.4s; }
+    .hero-banner > *:not(.hero-deco) { position: relative; z-index: 1; }
+    @keyframes gentleFloat {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      50% { transform: translateY(-6px) rotate(4deg); }
+    }
+    .school-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(4px);
+      border: 1.5px solid rgba(255, 255, 255, 0.78);
+      padding: 3px 15px;
+      border-radius: 50px;
+      font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+      font-size: 0.88rem;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+    }
+    .hero-title-main {
+      font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+      font-size: 1.68rem;
+      font-weight: 900;
+      line-height: 1.3;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+      margin: 0;
+    }
+    .shell-body { padding: 24px 26px 28px; }
+    h1, h2, h3, .brand-pill, .btn, .opt-letter, .q-title {
+      font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
     }
 
     /* Dynamic Watermark */
@@ -105,23 +159,24 @@
 
     .btn {
       border: none;
-      border-radius: 12px;
-      padding: 12px 18px;
+      border-radius: 14px;
+      padding: 11px 18px;
       font-size: 1rem;
-      font-weight: 800;
+      font-weight: 900;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      transition: transform 0.1s ease, opacity 0.15s ease;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.15s ease;
     }
-    .btn:active { transform: scale(0.98); }
+    .btn:hover:not(:disabled) { transform: translateY(-2px); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .btn-primary { background: var(--primary); color: white; width: 100%; padding: 14px; font-size: 1.1rem; }
-    .btn-soft { background: #f1f5f9; color: #1e293b; }
-    .btn-warn { background: #f59e0b; color: #0f172a; }
-    .btn-success { background: #10b981; color: white; }
+    .btn-primary { background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%); color: white; width: 100%; padding: 13px; font-size: 1.08rem; box-shadow: 0 4px 0 #1d4ed8, 0 8px 18px rgba(37, 99, 235, 0.22); }
+    .btn-soft { background: #ffffff; color: #1e293b; border: 2px solid #cbd5e1; box-shadow: 0 3px 0 #e2e8f0; }
+    .btn-warn { background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%); color: #0f172a; box-shadow: 0 4px 0 #d97706; }
+    .btn-success { background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: white; box-shadow: 0 4px 0 #047857; }
 
     .msg-box {
       margin-top: 12px;
@@ -173,13 +228,13 @@
 
     /* Question Focus Card */
     .q-focus-card {
-      background: #f8fafc;
-      border: 2px solid #cbd5e1;
-      border-left: 6px solid var(--primary);
-      border-radius: 18px;
+      background: #ffffff;
+      border: 2.5px solid #93c5fd;
+      border-left: 7px solid var(--primary);
+      border-radius: 20px;
       padding: 18px 20px;
       margin-bottom: 14px;
-      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+      box-shadow: 0 6px 0 #dbeafe, 0 10px 24px rgba(37, 99, 235, 0.08);
     }
 
     /* Question Matrix (tucked below main question area) */
@@ -403,7 +458,9 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     @media (max-width: 580px) {
-      .app-shell { padding: 16px; border-radius: 18px; }
+      .shell-body { padding: 16px; }
+      .hero-deco { display: none; }
+      .hero-title-main { font-size: 1.32rem; }
       .opts-grid { grid-template-columns: 1fr; }
     }
   </style>
@@ -412,11 +469,35 @@
   <div class="app-shell" id="appShell">
     <div class="watermark-layer" id="watermarkLayer" style="display:none;" aria-hidden="true"></div>
 
-    <div class="content-layer" id="contentLayer">
+    <!-- 活潑科技創客橫幅（作答中會自動收合，讓題目與田字選項霸佔焦點） -->
+    <div class="hero-banner" id="heroBanner">
+      <!-- 左側：電燈泡與雙齒輪 SVG 插畫 -->
+      <svg class="hero-deco hero-deco-left" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <circle cx="48" cy="48" r="24" fill="#FEF08A" stroke="#FFFFFF" stroke-width="4"/>
+        <path d="M40 72H56V82C56 85.3 53.3 88 50 88H46C42.7 88 40 85.3 40 82V72Z" fill="#FFFFFF"/>
+        <path d="M48 12V20M18 48H10M86 48H78M26 26L20 20M70 26L76 20" stroke="#FEF08A" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="88" cy="84" r="14" stroke="#FFFFFF" stroke-width="5" stroke-dasharray="7 5"/>
+        <circle cx="88" cy="84" r="5" fill="#FFFFFF"/>
+      </svg>
+      <!-- 右側：微笑創客小機器人 SVG 插畫 -->
+      <svg class="hero-deco hero-deco-right" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <line x1="60" y1="16" x2="60" y2="30" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="60" cy="14" r="6" fill="#FEF08A"/>
+        <rect x="28" y="30" width="64" height="50" rx="16" fill="#FFFFFF" fill-opacity="0.92"/>
+        <circle cx="46" cy="52" r="6" fill="#2563EB"/>
+        <circle cx="74" cy="52" r="6" fill="#2563EB"/>
+        <path d="M47 65C52 71 68 71 73 65" stroke="#FC6076" stroke-width="4.5" stroke-linecap="round"/>
+        <rect x="40" y="84" width="40" height="18" rx="8" fill="#FEF08A"/>
+      </svg>
+
+      <div class="school-badge">⚡ 高雄市立福山國中 · 生活科技</div>
+      <h1 class="hero-title-main" id="loginTitle">生活科技線上測驗系統</h1>
+    </div>
+
+    <div class="content-layer shell-body" id="contentLayer">
       <!-- 1. 登入畫面 -->
       <div id="view-login" class="login-wrap">
         <div class="brand-pill" id="loginModeBadge">🚀 載入測驗設定中...</div>
-        <h1 id="loginTitle">生活科技線上測驗系統</h1>
         <p class="sub-txt">請輸入與「段考成績系統」相同的 <strong>學號</strong> 與 <strong>密碼（身分證末 4 碼）</strong></p>
 
         <div class="field">
@@ -720,6 +801,7 @@
     }
 
     function showPracticeLobby() {
+      document.getElementById('heroBanner').style.display = 'block';
       document.getElementById('view-login').style.display = 'none';
       document.getElementById('view-practice-lobby').style.display = 'block';
       document.getElementById('lobbyWelcome').innerText = `哈囉 ${studentInfo.name}（${studentInfo.className}-${studentInfo.seatNo}）！`;
@@ -836,6 +918,7 @@
     // 進入作答介面與計時
     // ========================================================================
     function enterQuizView() {
+      document.getElementById('heroBanner').style.display = 'none';
       document.getElementById('view-login').style.display = 'none';
       document.getElementById('view-result').style.display = 'none';
       document.getElementById('view-quiz').style.display = 'block';
@@ -1279,6 +1362,7 @@
     }
 
     function renderResultView(res) {
+      document.getElementById('heroBanner').style.display = 'block';
       document.getElementById('view-quiz').style.display = 'none';
       document.getElementById('view-result').style.display = 'block';
       document.getElementById('watermarkLayer').style.display = 'none';
