@@ -167,6 +167,9 @@
     table { width: 100%; border-collapse: collapse; font-size: 0.87rem; }
     th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
     th { background: #f8fafc; font-weight: 800; color: #334155; white-space: nowrap; }
+    table.compact-table th, table.compact-table td { padding: 4px 8px; vertical-align: middle; font-size: 0.83rem; line-height: 1.25; }
+    table.compact-table select, table.compact-table input[type="text"] { padding: 2px 6px; font-size: 0.82rem; height: 28px; border-radius: 6px; }
+    table.compact-table .badge { padding: 1px 6px; font-size: 0.7rem; }
 
     /* Score Histogram */
     .hist-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 0.85rem; }
@@ -303,6 +306,9 @@
           <div class="row">
             <strong>選擇監考班級：</strong>
             <div id="liveClassPills" class="row"></div>
+            <label style="font-size:0.8rem; color:var(--muted); font-weight:700; cursor:pointer; margin-left:4px;">
+              <input type="checkbox" id="liveShowAllClasses" onchange="onToggleLiveShowAll()" /> 顯示其他班級
+            </label>
           </div>
           <div class="row">
             <select id="liveSortSelect" onchange="renderLiveSeats()">
@@ -407,11 +413,16 @@
         <div class="row" style="justify-content:space-between; margin-bottom:10px;">
           <div>
             <h3 style="margin:0;">🏫 班級考場派發（指定哪一班考哪一份試卷）</h3>
-            <div style="font-size:0.82rem; color:var(--muted);">一般授課教師僅可調整自己課表內的任教班級；未指定者跟隨全域預設試卷。</div>
+            <div style="font-size:0.82rem; color:var(--muted);">預設僅顯示您任教的班級；未指定者跟隨全域預設試卷。</div>
           </div>
-          <button class="btn btn-accent" onclick="saveAllDispatchChanges()">💾 儲存班級派發設定</button>
+          <div class="row">
+            <label style="font-size:0.82rem; color:var(--muted); font-weight:700; cursor:pointer;">
+              <input type="checkbox" id="dispatchShowAllClasses" onchange="renderPapersAndDispatch()" /> 顯示其他班級
+            </label>
+            <button class="btn btn-accent" onclick="saveAllDispatchChanges()">💾 儲存班級派發設定</button>
+          </div>
         </div>
-        <div class="table-wrap"><table id="dispatchTable"></table></div>
+        <div class="table-wrap"><table id="dispatchTable" class="compact-table"></table></div>
       </div>
     </section>
 
@@ -764,19 +775,25 @@
       document.getElementById('roleBadge').className = 'badge ' + (p.role === 'super_admin' ? 'b-amber' : 'b-green');
       document.getElementById('superAdminTabBtn').style.display = (p.role === 'super_admin') ? 'inline-block' : 'none';
 
-      // 初始化即時監考班級選單（優先選自己任教班級）
-      if (!currentLiveClass) {
-        currentLiveClass = (p.myClasses && p.myClasses[0]) || data.allClasses[0] || '';
+      // 初始化即時監考班級選單（預設只顯示任教班級，並優先選自己任教的第一班）
+      const visLive = getVisibleClassList(document.getElementById('liveShowAllClasses').checked);
+      if (!currentLiveClass || !visLive.includes(currentLiveClass)) {
+        currentLiveClass = (p.myClasses && p.myClasses[0]) || visLive[0] || '';
       }
       renderLiveClassPills();
       refreshLiveMonitor();
       toggleLivePolling();
 
-      // 報表選單
+      // 報表選單（若有任教班級則置頂顯示，其餘歸入其他班級群組）
       const rpSel = document.getElementById('reportPaperSelect');
       rpSel.innerHTML = data.papers.map(pp => `<option value="${pp.paperId}" ${pp.paperId === data.selectedPaperId ? 'selected' : ''}>${pp.title} (${pp.mode})</option>`).join('');
       const rcSel = document.getElementById('reportClassSelect');
-      rcSel.innerHTML = `<option value="ALL">全部班級</option>` + data.allClasses.map(c => `<option value="${c}">${c} 班</option>`).join('');
+      const mySet = new Set(p.myClasses || []);
+      const myList = data.allClasses.filter(c => mySet.has(c));
+      const otherList = data.allClasses.filter(c => !mySet.has(c));
+      rcSel.innerHTML = `<option value="ALL">全部班級</option>` +
+        myList.map(c => `<option value="${c}">${c} 班 ★</option>`).join('') +
+        (otherList.length > 0 ? `<optgroup label="其他班級">${otherList.map(c => `<option value="${c}">${c} 班</option>`).join('')}</optgroup>` : '');
       renderReports();
 
       // 試卷與派發表
@@ -799,15 +816,37 @@
     // ========================================================================
     // 1. 即時監考看板 & 大字投影
     // ========================================================================
+    function getVisibleClassList(showAll) {
+      if (!dashData) return [];
+      const my = dashData.profile.myClasses || [];
+      if (showAll) return dashData.allClasses;
+      if (my.length > 0) return dashData.allClasses.filter(c => my.includes(c));
+      // 若為純行政 super_admin（無個人課表班級），預設優先只顯示二年級班級
+      const grade2 = dashData.allClasses.filter(c => String(c).startsWith('2'));
+      return grade2.length > 0 ? grade2 : dashData.allClasses;
+    }
+
+    function onToggleLiveShowAll() {
+      const showAll = document.getElementById('liveShowAllClasses').checked;
+      const visible = getVisibleClassList(showAll);
+      if (visible.length > 0 && !visible.includes(currentLiveClass)) {
+        currentLiveClass = visible[0];
+        refreshLiveMonitor();
+      }
+      renderLiveClassPills();
+    }
+
     function renderLiveClassPills() {
       const my = dashData.profile.myClasses || [];
-      document.getElementById('liveClassPills').innerHTML = dashData.allClasses.map(c => {
+      const showAll = document.getElementById('liveShowAllClasses').checked;
+      const visible = getVisibleClassList(showAll);
+      document.getElementById('liveClassPills').innerHTML = visible.map(c => {
         const isMine = my.includes(c);
         const cls = ['cls-btn'];
         if (isMine) cls.push('mine');
         if (c === currentLiveClass) cls.push('active');
         return `<button class="${cls.join(' ')}" onclick="selectLiveClass('${c}')">${c}${isMine ? '★' : ''}</button>`;
-      }).join('');
+      }).join('') || '<span style="color:var(--muted); font-size:0.84rem;">目前無任教班級</span>';
     }
 
     function selectLiveClass(cls) {
@@ -1401,18 +1440,21 @@
       const paperOpts = (cur) => `<option value="FOLLOW_DEFAULT" ${cur === 'FOLLOW_DEFAULT' ? 'selected' : ''}>跟隨全域預設</option>` +
         dashData.papers.map(p => `<option value="${p.paperId}" ${p.paperId === cur ? 'selected' : ''}>${escapeHtml(p.title)} (${p.mode})</option>`).join('');
 
+      const showAllDispatch = document.getElementById('dispatchShowAllClasses') ? document.getElementById('dispatchShowAllClasses').checked : false;
+      const visibleDispatchClasses = getVisibleClassList(showAllDispatch);
+
       document.getElementById('dispatchTable').innerHTML = `
         <thead><tr><th>班級</th><th>指派試卷</th><th>開放狀態</th><th>進場 PIN 碼</th><th>最後更新</th></tr></thead>
-        <tbody>${dashData.allClasses.map(c => {
+        <tbody>${visibleDispatchClasses.map(c => {
           const d = dashData.dispatch[c] || { paperId: 'FOLLOW_DEFAULT', status: '開放中', pinCode: '', updatedInfo: '' };
           const canEdit = isSuper || myClasses.includes(c);
           return `
             <tr data-cls="${c}">
-              <td><strong>${c} 班</strong> ${myClasses.includes(c) ? '<span class="badge b-green">任教</span>' : ''}</td>
+              <td style="white-space:nowrap;"><strong>${c} 班</strong> ${myClasses.includes(c) ? '<span class="badge b-green">任教</span>' : ''}</td>
               <td><select class="disp-paper" ${canEdit ? '' : 'disabled'}>${paperOpts(d.paperId)}</select></td>
               <td><select class="disp-status" ${canEdit ? '' : 'disabled'}><option value="開放中" ${d.status === '開放中' ? 'selected' : ''}>開放中</option><option value="暫停作答" ${d.status === '暫停作答' ? 'selected' : ''}>暫停作答</option></select></td>
-              <td><input type="text" class="disp-pin" value="${escapeHtml(d.pinCode)}" style="width:90px;" ${canEdit ? '' : 'disabled'} /></td>
-              <td style="font-size:0.78rem; color:var(--muted);">${escapeHtml(d.updatedInfo)}</td>
+              <td><input type="text" class="disp-pin" value="${escapeHtml(d.pinCode)}" style="width:82px;" ${canEdit ? '' : 'disabled'} /></td>
+              <td style="font-size:0.75rem; color:var(--muted); white-space:nowrap;">${escapeHtml(d.updatedInfo)}</td>
             </tr>`;
         }).join('')}</tbody>`;
     }
