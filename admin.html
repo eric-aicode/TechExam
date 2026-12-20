@@ -445,6 +445,129 @@
     .toast-item.info { background: linear-gradient(135deg, #2563eb, #3b82f6); }
     .toast-item.error { background: linear-gradient(135deg, #dc2626, #ef4444); }
     @keyframes toastPop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* 美化題目編輯器 Modal */
+    .modal-styled {
+      padding: 0 !important;
+      border-radius: 26px !important;
+      border: 3px solid #fde68a;
+      background: linear-gradient(180deg, #fffdf9 0%, #f4faff 100%) !important;
+      overflow: hidden;
+      max-width: 840px !important;
+    }
+    .modal-hero-head {
+      background: linear-gradient(135deg, #ff9a44 0%, #fc6076 52%, #6a82fb 100%);
+      color: #ffffff;
+      padding: 16px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+    .modal-hero-head h3 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 900;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+    }
+    .modal-styled-body { padding: 18px 22px 22px; }
+    .q-sec-box {
+      background: #ffffff;
+      border: 1.5px solid #dbeafe;
+      border-radius: 16px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.04);
+    }
+    .q-sec-title {
+      font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+      font-size: 0.88rem;
+      font-weight: 900;
+      color: #1d4ed8;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .q-opt-card {
+      border: 2px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      transition: all 0.15s ease;
+    }
+    .q-opt-card.is-ans {
+      border-color: #16a34a;
+      background: #f0fdf4;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+    }
+    .q-opt-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .q-opt-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+      font-weight: 900;
+      font-size: 0.84rem;
+    }
+    .q-opt-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      color: white;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      font-weight: 900;
+    }
+    .q-ans-pick-btn {
+      border: 1.5px solid #cbd5e1;
+      background: white;
+      color: #475569;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .q-opt-card.is-ans .q-ans-pick-btn {
+      background: #16a34a;
+      border-color: #15803d;
+      color: #ffffff;
+    }
+    .q-paste-zone {
+      border: 2px dashed #93c5fd;
+      border-radius: 14px;
+      background: #f8fafc;
+      padding: 10px 12px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .q-img-thumb {
+      width: 110px;
+      height: 82px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      font-size: 0.76rem;
+      color: #94a3b8;
+    }
+    .q-img-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
   </style>
 </head>
 <body>
@@ -781,40 +904,92 @@
     </div>
   </div>
 
-  <!-- 題目編輯器 Modal (支援 Ctrl+V 貼圖) -->
+  <!-- 題目編輯器 Modal (科技感卡片排版 + 2×2 正解點選 + Ctrl+V 即時貼圖預覽) -->
   <div class="overlay" id="questionModal">
-    <div class="modal" onclick="event.stopPropagation()">
-      <h3 style="margin-top:0;" id="qModalTitle">➕ 新增 / 編輯題目</h3>
-      <input type="hidden" id="qEditId" />
-      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
-        <div class="field"><label>冊別</label><input type="text" id="qEditBook" placeholder="如 8上" /></div>
-        <div class="field"><label>單元標籤</label><input type="text" id="qEditUnit" placeholder="如 電與控制" /></div>
-        <div class="field"><label>難易度</label><select id="qEditDiff"><option value="易">易</option><option value="中" selected>中</option><option value="難">難</option></select></div>
+    <div class="modal modal-styled" onclick="event.stopPropagation()">
+      <div class="modal-hero-head">
+        <h3 id="qModalTitle">➕ 新增 / 編輯題目</h3>
+        <button type="button" class="btn btn-soft" style="padding:4px 12px; border-radius:999px; font-size:0.82rem;" onclick="closeModal('questionModal')">✕ 關閉</button>
       </div>
-      <div class="field"><label>題目內容</label><textarea id="qEditText" rows="3"></textarea></div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div class="field"><label>選項 1（可寫 [img:URL] 文字）</label><input type="text" id="qEditOpt1" /></div>
-        <div class="field"><label>選項 2</label><input type="text" id="qEditOpt2" /></div>
-        <div class="field"><label>選項 3</label><input type="text" id="qEditOpt3" /></div>
-        <div class="field"><label>選項 4</label><input type="text" id="qEditOpt4" /></div>
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
-        <div class="field"><label>正確選項 (1~4)</label><select id="qEditAns"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
-        <div class="field"><label>單題權重</label><input type="number" id="qEditWeight" value="1" min="0.5" step="0.5" /></div>
-        <div class="field"><label>狀態</label><select id="qEditStatus"><option value="啟用">啟用</option><option value="停用">停用</option></select></div>
-      </div>
-      <div class="field">
-        <label>題目圖片 URL（可直接在此 Modal 按 Ctrl+V 貼上截圖自動上傳 Drive！）</label>
-        <div class="row">
-          <input type="text" id="qEditImg" placeholder="貼上圖片連結或直接按 Ctrl+V 貼圖" style="flex:1;" />
-          <input type="file" id="qImgFile" accept="image/*" style="width:190px;" onchange="handleFileImageUpload(this)" />
+      <div class="modal-styled-body">
+        <input type="hidden" id="qEditId" />
+        <input type="hidden" id="qEditAns" value="1" />
+        <datalist id="unitSuggestions"></datalist>
+
+        <div class="q-sec-box">
+          <div class="q-sec-title">🏷️ 基本分類與計分設定</div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px;">
+            <div class="field" style="margin-bottom:0;"><label>冊別</label><input type="text" id="qEditBook" placeholder="如 8上" /></div>
+            <div class="field" style="margin-bottom:0;"><label>單元標籤</label><input type="text" id="qEditUnit" list="unitSuggestions" placeholder="如 電與控制" /></div>
+            <div class="field" style="margin-bottom:0;"><label>難易度</label><select id="qEditDiff"><option value="易">易</option><option value="中" selected>中</option><option value="難">難</option></select></div>
+            <div class="field" style="margin-bottom:0;"><label>單題權重</label><input type="number" id="qEditWeight" value="1" min="0.5" step="0.5" /></div>
+            <div class="field" style="margin-bottom:0;"><label>啟用狀態</label><select id="qEditStatus"><option value="啟用">✅ 啟用</option><option value="停用">⏸️ 停用</option></select></div>
+          </div>
         </div>
-        <div id="qImgUploadStatus" style="font-size:0.8rem; color:var(--primary); font-weight:700; margin-top:4px;"></div>
-      </div>
-      <div class="field"><label>題目解析（練習模式與錯題檢視用）</label><textarea id="qEditExp" rows="2"></textarea></div>
-      <div class="row" style="justify-content:flex-end;">
-        <button class="btn btn-soft" onclick="closeModal('questionModal')">取消</button>
-        <button class="btn btn-primary" onclick="saveQuestionModal()">💾 儲存題目</button>
+
+        <div class="q-sec-box">
+          <div class="q-sec-title">📝 題目敘述與附圖</div>
+          <div class="field"><textarea id="qEditText" rows="3" placeholder="請輸入題目文字內容..." style="font-size:0.98rem;"></textarea></div>
+          <div class="q-paste-zone">
+            <div class="q-img-thumb" id="qImgPreviewBox">尚無附圖</div>
+            <div style="flex:1; min-width:220px;">
+              <div style="font-size:0.8rem; font-weight:800; color:#1d4ed8; margin-bottom:4px;">🖼️ 題目圖片（支援直接在視窗內按 <code>Ctrl+V</code> 貼上截圖自動上傳 Drive）</div>
+              <div class="row" style="gap:6px;">
+                <input type="text" id="qEditImg" placeholder="貼上圖片連結或按 Ctrl+V 截圖上傳" style="flex:1; font-size:0.84rem;" oninput="refreshQuestionImgPreview()" />
+                <input type="file" id="qImgFile" accept="image/*" style="width:170px; font-size:0.78rem;" onchange="handleFileImageUpload(this)" />
+                <button type="button" class="btn btn-soft" style="padding:5px 8px; font-size:0.78rem;" onclick="document.getElementById('qEditImg').value=''; refreshQuestionImgPreview();">🧹 清除</button>
+              </div>
+              <div id="qImgUploadStatus" style="font-size:0.78rem; color:var(--primary); font-weight:700; margin-top:4px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="q-sec-box">
+          <div class="q-sec-title" style="justify-content:space-between;">
+            <span>🧩 四個選項（點擊卡片右上角即可直接指定為「正解」）</span>
+            <span style="font-size:0.76rem; color:var(--muted); font-weight:600;">若選項需附圖可寫 <code>[img:圖片網址] 文字</code></span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="q-opt-card" id="qOptCard1">
+              <div class="q-opt-head">
+                <span class="q-opt-tag"><span class="q-opt-dot" style="background:#ef4444;">1</span>選項 1</span>
+                <button type="button" class="q-ans-pick-btn" onclick="selectModalCorrectAns(1)">設為正解</button>
+              </div>
+              <input type="text" id="qEditOpt1" placeholder="輸入選項 1 內容" style="width:100%;" />
+            </div>
+            <div class="q-opt-card" id="qOptCard2">
+              <div class="q-opt-head">
+                <span class="q-opt-tag"><span class="q-opt-dot" style="background:#3b82f6;">2</span>選項 2</span>
+                <button type="button" class="q-ans-pick-btn" onclick="selectModalCorrectAns(2)">設為正解</button>
+              </div>
+              <input type="text" id="qEditOpt2" placeholder="輸入選項 2 內容" style="width:100%;" />
+            </div>
+            <div class="q-opt-card" id="qOptCard3">
+              <div class="q-opt-head">
+                <span class="q-opt-tag"><span class="q-opt-dot" style="background:#f59e0b; color:#0f172a;">3</span>選項 3</span>
+                <button type="button" class="q-ans-pick-btn" onclick="selectModalCorrectAns(3)">設為正解</button>
+              </div>
+              <input type="text" id="qEditOpt3" placeholder="輸入選項 3 內容" style="width:100%;" />
+            </div>
+            <div class="q-opt-card" id="qOptCard4">
+              <div class="q-opt-head">
+                <span class="q-opt-tag"><span class="q-opt-dot" style="background:#10b981;">4</span>選項 4</span>
+                <button type="button" class="q-ans-pick-btn" onclick="selectModalCorrectAns(4)">設為正解</button>
+              </div>
+              <input type="text" id="qEditOpt4" placeholder="輸入選項 4 內容" style="width:100%;" />
+            </div>
+          </div>
+        </div>
+
+        <div class="q-sec-box" style="margin-bottom:14px;">
+          <div class="q-sec-title">💡 題目解析（練習模式交卷檢討時顯示給學生看）</div>
+          <textarea id="qEditExp" rows="2" placeholder="選填：寫下解題重點或課堂口訣..." style="width:100%;"></textarea>
+        </div>
+
+        <div class="row" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-soft" onclick="closeModal('questionModal')">取消</button>
+          <button type="button" class="btn btn-primary" onclick="saveQuestionModal()">💾 儲存題目</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1987,10 +2162,37 @@
       if (card) card.style.display = 'none';
     }
 
+    function selectModalCorrectAns(idx) {
+      document.getElementById('qEditAns').value = String(idx);
+      for (let i = 1; i <= 4; i++) {
+        const card = document.getElementById('qOptCard' + i);
+        if (!card) continue;
+        const btn = card.querySelector('.q-ans-pick-btn');
+        if (i === idx) {
+          card.classList.add('is-ans');
+          if (btn) btn.innerText = '✅ 正解';
+        } else {
+          card.classList.remove('is-ans');
+          if (btn) btn.innerText = '設為正解';
+        }
+      }
+    }
+
+    function refreshQuestionImgPreview() {
+      const url = document.getElementById('qEditImg').value.trim();
+      const box = document.getElementById('qImgPreviewBox');
+      if (!box) return;
+      if (!url) {
+        box.innerHTML = '尚無附圖';
+        return;
+      }
+      box.innerHTML = `<img src="${escapeHtml(url)}" alt="預覽圖片" onerror="this.parentElement.innerText='圖片載入預覽失敗'" />`;
+    }
+
     function openQuestionModal(qid = '') {
       const q = qid ? masterBankList.find(x => x.id === qid) : null;
       document.getElementById('qEditId').value = q ? q.id : '';
-      document.getElementById('qModalTitle').innerText = q ? `編輯題目 ${q.id}` : '➕ 新增題目到總題庫';
+      document.getElementById('qModalTitle').innerText = q ? `✏️ 編輯題目 ${q.id}` : '➕ 新增題目到總題庫';
       document.getElementById('qEditBook').value = q ? q.book : '';
       document.getElementById('qEditUnit').value = q ? q.unit : '';
       document.getElementById('qEditDiff').value = q ? q.difficulty : '中';
@@ -1999,12 +2201,16 @@
       document.getElementById('qEditOpt2').value = q ? q.optionsRaw[1] : '';
       document.getElementById('qEditOpt3').value = q ? q.optionsRaw[2] : '';
       document.getElementById('qEditOpt4').value = q ? q.optionsRaw[3] : '';
-      document.getElementById('qEditAns').value = q ? String(q.correctIndex) : '1';
+      selectModalCorrectAns(q ? (parseInt(q.correctIndex, 10) || 1) : 1);
       document.getElementById('qEditWeight').value = q ? q.weight : 1;
       document.getElementById('qEditStatus').value = q ? q.status : '啟用';
       document.getElementById('qEditImg').value = q ? (q.rawImageUrl || q.imageUrl) : '';
       document.getElementById('qEditExp').value = q ? q.explanation : '';
       document.getElementById('qImgUploadStatus').innerText = '';
+
+      const unitList = [...new Set(masterBankList.map(x => x.unit).filter(Boolean))];
+      document.getElementById('unitSuggestions').innerHTML = unitList.map(u => `<option value="${escapeHtml(u)}"></option>`).join('');
+      refreshQuestionImgPreview();
       document.getElementById('questionModal').style.display = 'flex';
     }
 
@@ -2039,6 +2245,7 @@
           base64Data: dataUrl
         });
         document.getElementById('qEditImg').value = res.imageUrl;
+        refreshQuestionImgPreview();
         status.innerText = '✅ 已上傳並自動轉成直連網址！';
       } catch (err) {
         status.innerText = '❌ 上傳失敗：' + err.message;
@@ -2087,6 +2294,7 @@
       };
       await callGasApi('saveMasterQuestion', { adminToken, question: q });
       closeModal('questionModal');
+      showToast('✅ 題目已儲存並更新至總題庫！');
       await loadMasterBank();
     }
 
