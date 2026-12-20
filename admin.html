@@ -475,14 +475,28 @@
         <div class="row" style="justify-content:space-between; margin-bottom:10px;">
           <div>
             <h3 style="margin:0;">🏫 班級考場派發（指定哪一班考哪一份試卷）</h3>
-            <div style="font-size:0.82rem; color:var(--muted);">預設僅顯示您任教的班級；未指定者跟隨全域預設試卷。</div>
+            <div style="font-size:0.82rem; color:var(--muted);">預設僅顯示您任教的班級；可勾選多班後用下方批次工具套用，最後按右上角儲存。</div>
           </div>
           <div class="row">
             <label style="font-size:0.82rem; color:var(--muted); font-weight:700; cursor:pointer;">
               <input type="checkbox" id="dispatchShowAllClasses" onchange="renderPapersAndDispatch()" /> 顯示其他班級
             </label>
-            <button class="btn btn-accent" onclick="saveAllDispatchChanges()">💾 儲存班級派發設定</button>
+            <button class="btn btn-accent" id="saveDispatchBtn" onclick="saveAllDispatchChanges()">💾 儲存班級派發設定</button>
           </div>
+        </div>
+        <div class="row" style="background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:7px 10px; margin-bottom:10px; gap:6px; font-size:0.82rem;">
+          <button type="button" class="btn btn-soft" style="padding:4px 8px; font-size:0.78rem;" onclick="toggleAllDispatchChecks(true)">☑ 全選</button>
+          <button type="button" class="btn btn-soft" style="padding:4px 8px; font-size:0.78rem;" onclick="toggleAllDispatchChecks(false)">☐ 全不選</button>
+          <span class="badge b-blue" id="dispSelCountBadge">已勾 0 班</span>
+          <span style="color:#cbd5e1;">|</span>
+          <select id="batchDispatchPaper" style="padding:4px 6px; font-size:0.8rem; max-width:210px;"></select>
+          <button type="button" class="btn btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="applyBatchDispatch('paper')">套用試卷</button>
+          <span style="color:#cbd5e1;">|</span>
+          <button type="button" class="btn btn-soft" style="padding:4px 8px; font-size:0.78rem; color:#166534; background:#dcfce7; border-color:#86efac;" onclick="applyBatchDispatch('open')">▶️ 批次開放</button>
+          <button type="button" class="btn btn-soft" style="padding:4px 8px; font-size:0.78rem; color:#b91c1c; background:#fee2e2; border-color:#fca5a5;" onclick="applyBatchDispatch('pause')">⏸️ 批次暫停</button>
+          <span style="color:#cbd5e1;">|</span>
+          <button type="button" class="btn btn-warn" style="padding:4px 9px; font-size:0.78rem;" onclick="applyBatchDispatch('randPin')">🎲 隨機 4 碼 PIN</button>
+          <button type="button" class="btn btn-soft" style="padding:4px 8px; font-size:0.78rem;" onclick="applyBatchDispatch('clearPin')">🧹 清空 PIN</button>
         </div>
         <div class="table-wrap"><table id="dispatchTable" class="compact-table"></table></div>
       </div>
@@ -1933,23 +1947,82 @@
       const paperOpts = (cur) => `<option value="FOLLOW_DEFAULT" ${cur === 'FOLLOW_DEFAULT' ? 'selected' : ''}>跟隨全域預設</option>` +
         dashData.papers.map(p => `<option value="${p.paperId}" ${p.paperId === cur ? 'selected' : ''}>${escapeHtml(p.title)} (${p.mode})</option>`).join('');
 
+      document.getElementById('batchDispatchPaper').innerHTML = paperOpts('FOLLOW_DEFAULT');
+
       const showAllDispatch = document.getElementById('dispatchShowAllClasses') ? document.getElementById('dispatchShowAllClasses').checked : false;
       const visibleDispatchClasses = getVisibleClassList(showAllDispatch);
 
       document.getElementById('dispatchTable').innerHTML = `
-        <thead><tr><th>班級</th><th>指派試卷</th><th>開放狀態</th><th>進場 PIN 碼</th><th>最後更新</th></tr></thead>
+        <thead><tr><th style="width:32px; text-align:center;"><input type="checkbox" id="dispChkHeader" onchange="toggleAllDispatchChecks(this.checked)" /></th><th>班級</th><th>指派試卷</th><th>開放狀態</th><th>進場 PIN 碼</th><th>最後更新</th></tr></thead>
         <tbody>${visibleDispatchClasses.map(c => {
           const d = dashData.dispatch[c] || { paperId: 'FOLLOW_DEFAULT', status: '開放中', pinCode: '', updatedInfo: '' };
           const canEdit = isSuper || myClasses.includes(c);
           return `
             <tr data-cls="${c}">
+              <td style="text-align:center;"><input type="checkbox" class="disp-chk" onchange="updateDispatchSelectedCount()" ${canEdit ? '' : 'disabled'} /></td>
               <td style="white-space:nowrap;"><strong>${c} 班</strong> ${myClasses.includes(c) ? '<span class="badge b-green">任教</span>' : ''}</td>
-              <td><select class="disp-paper" ${canEdit ? '' : 'disabled'}>${paperOpts(d.paperId)}</select></td>
-              <td><select class="disp-status" ${canEdit ? '' : 'disabled'}><option value="開放中" ${d.status === '開放中' ? 'selected' : ''}>開放中</option><option value="暫停作答" ${d.status === '暫停作答' ? 'selected' : ''}>暫停作答</option></select></td>
-              <td><input type="text" class="disp-pin" value="${escapeHtml(d.pinCode)}" style="width:82px;" ${canEdit ? '' : 'disabled'} /></td>
+              <td><select class="disp-paper" onchange="markDispatchRowDirty(this)" ${canEdit ? '' : 'disabled'}>${paperOpts(d.paperId)}</select></td>
+              <td><select class="disp-status" onchange="markDispatchRowDirty(this)" ${canEdit ? '' : 'disabled'}><option value="開放中" ${d.status === '開放中' ? 'selected' : ''}>開放中</option><option value="暫停作答" ${d.status === '暫停作答' ? 'selected' : ''}>暫停作答</option></select></td>
+              <td><input type="text" class="disp-pin" oninput="markDispatchRowDirty(this)" value="${escapeHtml(d.pinCode)}" style="width:82px;" ${canEdit ? '' : 'disabled'} /></td>
               <td style="font-size:0.75rem; color:var(--muted); white-space:nowrap;">${escapeHtml(d.updatedInfo)}</td>
             </tr>`;
         }).join('')}</tbody>`;
+      updateDispatchSelectedCount();
+    }
+
+    function markDispatchRowDirty(el) {
+      const tr = el.closest('tr');
+      if (tr) tr.style.background = '#fffbeb';
+      const saveBtn = document.getElementById('saveDispatchBtn');
+      if (saveBtn) saveBtn.className = 'btn btn-warn';
+    }
+
+    function toggleAllDispatchChecks(checked) {
+      document.querySelectorAll('#dispatchTable .disp-chk:not(:disabled)').forEach(chk => {
+        chk.checked = checked;
+      });
+      updateDispatchSelectedCount();
+    }
+
+    function updateDispatchSelectedCount() {
+      const chks = Array.from(document.querySelectorAll('#dispatchTable .disp-chk:not(:disabled)'));
+      const selCount = chks.filter(c => c.checked).length;
+      const badge = document.getElementById('dispSelCountBadge');
+      if (badge) badge.innerText = `已勾 ${selCount} 班`;
+      const headerChk = document.getElementById('dispChkHeader');
+      if (headerChk) headerChk.checked = (chks.length > 0 && selCount === chks.length);
+    }
+
+    function applyBatchDispatch(mode) {
+      const selectedRows = Array.from(document.querySelectorAll('#dispatchTable tbody tr'))
+        .filter(tr => {
+          const chk = tr.querySelector('.disp-chk');
+          return chk && !chk.disabled && chk.checked;
+        });
+      if (selectedRows.length === 0) {
+        return alert('請先勾選至少一個要批次修改的班級！');
+      }
+
+      const usedPins = new Set();
+      selectedRows.forEach(tr => {
+        if (mode === 'paper') {
+          tr.querySelector('.disp-paper').value = document.getElementById('batchDispatchPaper').value;
+        } else if (mode === 'open') {
+          tr.querySelector('.disp-status').value = '開放中';
+        } else if (mode === 'pause') {
+          tr.querySelector('.disp-status').value = '暫停作答';
+        } else if (mode === 'randPin') {
+          let pin = '';
+          do {
+            pin = String(Math.floor(1000 + Math.random() * 9000));
+          } while (usedPins.has(pin));
+          usedPins.add(pin);
+          tr.querySelector('.disp-pin').value = pin;
+        } else if (mode === 'clearPin') {
+          tr.querySelector('.disp-pin').value = '';
+        }
+        markDispatchRowDirty(tr);
+      });
     }
 
     let editingSelectedQIds = new Set();
@@ -2163,6 +2236,8 @@
       });
       if (updates.length === 0) return;
       await callGasApi('updateClassDispatch', { adminToken, updates });
+      const saveBtn = document.getElementById('saveDispatchBtn');
+      if (saveBtn) saveBtn.className = 'btn btn-accent';
       alert('班級考場派發已更新！');
       await reloadDashboard(document.getElementById('reportPaperSelect').value);
     }
