@@ -847,6 +847,11 @@
       isQuizActive = true;
       currentIdx = 0;
       lastMilestoneSent = 0;
+      const subBtn = document.getElementById('confirmSubmitBtn');
+      if (subBtn) {
+        subBtn.disabled = false;
+        subBtn.innerText = '🏁 確定交卷送出';
+      }
 
       const isPractice = (paperMeta.mode === 'P');
       document.getElementById('stuMetaLabel').innerText = `${studentInfo.className}-${studentInfo.seatNo} ${studentInfo.name}`;
@@ -1309,6 +1314,11 @@
         `<button class="btn btn-soft" style="padding:6px 10px; font-size:0.84rem;" onclick="closeSubmitCheck(); jumpToQ(${num - 1})">跳到第 ${num} 題</button>`
       ).join('');
 
+      const subBtn = document.getElementById('confirmSubmitBtn');
+      if (subBtn) {
+        subBtn.disabled = false;
+        subBtn.innerText = '🏁 確定交卷送出';
+      }
       document.getElementById('submitModal').style.display = 'flex';
     }
 
@@ -1336,6 +1346,7 @@
         studentToken: studentToken,
         paperId: paperMeta.paperId,
         submissionId: submissionId,
+        practiceMode: (paperMeta.mode === 'P') ? practiceModeType : 'formal',
         timeTaken: totalSeconds,
         anomalyCount: anomalyCount,
         anomalyDetail: anomalyDetail,
@@ -1365,6 +1376,10 @@
         }
       }
 
+      if (btn) {
+        btn.disabled = false;
+        btn.innerText = '🏁 確定交卷送出';
+      }
       closeSubmitCheck();
       if (paperMeta.mode === 'T') localStorage.removeItem(getDraftKey());
       renderResultView(res);
@@ -1435,7 +1450,7 @@
 
     function restartPractice() {
       document.getElementById('view-result').style.display = 'none';
-      document.getElementById('view-practice-lobby').style.display = 'block';
+      showPracticeLobby();
     }
 
     function logoutAndReload() {
