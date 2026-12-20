@@ -956,28 +956,28 @@
                 <span class="q-opt-tag"><span class="q-opt-dot" style="background:#ef4444;">1</span>選項 1</span>
                 <button type="button" class="q-ans-pick-btn" onclick="selectModalCorrectAns(1)">設為正解</button>
               </div>
-              <input type="text" id="qEditOpt1" placeholder="輸入選項 1 內容" style="width:100%;" />
+              <textarea id="qEditOpt1" rows="2" placeholder="輸入選項 1 內容" oninput="autoGrowOpt(this)" style="width:100%; line-height:1.45; resize:vertical; min-height:54px;"></textarea>
             </div>
             <div class="q-opt-card" id="qOptCard2">
               <div class="q-opt-head">
                 <span class="q-opt-tag"><span class="q-opt-dot" style="background:#3b82f6;">2</span>選項 2</span>
                 <button type="button" class="q-ans-pick-btn" onclick="selectModalCorrectAns(2)">設為正解</button>
               </div>
-              <input type="text" id="qEditOpt2" placeholder="輸入選項 2 內容" style="width:100%;" />
+              <textarea id="qEditOpt2" rows="2" placeholder="輸入選項 2 內容" oninput="autoGrowOpt(this)" style="width:100%; line-height:1.45; resize:vertical; min-height:54px;"></textarea>
             </div>
             <div class="q-opt-card" id="qOptCard3">
               <div class="q-opt-head">
                 <span class="q-opt-tag"><span class="q-opt-dot" style="background:#f59e0b; color:#0f172a;">3</span>選項 3</span>
                 <button type="button" class="q-ans-pick-btn" onclick="selectModalCorrectAns(3)">設為正解</button>
               </div>
-              <input type="text" id="qEditOpt3" placeholder="輸入選項 3 內容" style="width:100%;" />
+              <textarea id="qEditOpt3" rows="2" placeholder="輸入選項 3 內容" oninput="autoGrowOpt(this)" style="width:100%; line-height:1.45; resize:vertical; min-height:54px;"></textarea>
             </div>
             <div class="q-opt-card" id="qOptCard4">
               <div class="q-opt-head">
                 <span class="q-opt-tag"><span class="q-opt-dot" style="background:#10b981;">4</span>選項 4</span>
                 <button type="button" class="q-ans-pick-btn" onclick="selectModalCorrectAns(4)">設為正解</button>
               </div>
-              <input type="text" id="qEditOpt4" placeholder="輸入選項 4 內容" style="width:100%;" />
+              <textarea id="qEditOpt4" rows="2" placeholder="輸入選項 4 內容" oninput="autoGrowOpt(this)" style="width:100%; line-height:1.45; resize:vertical; min-height:54px;"></textarea>
             </div>
           </div>
         </div>
@@ -2190,6 +2190,12 @@
       box.innerHTML = `<img src="${escapeHtml(url)}" alt="預覽圖片" onerror="this.parentElement.innerText='圖片載入預覽失敗'" />`;
     }
 
+    function autoGrowOpt(el) {
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = Math.max(54, el.scrollHeight + 2) + 'px';
+    }
+
     function openQuestionModal(qid = '') {
       const q = qid ? masterBankList.find(x => x.id === qid) : null;
       document.getElementById('qEditId').value = q ? q.id : '';
@@ -2213,6 +2219,7 @@
       document.getElementById('unitSuggestions').innerHTML = unitList.map(u => `<option value="${escapeHtml(u)}"></option>`).join('');
       refreshQuestionImgPreview();
       document.getElementById('questionModal').style.display = 'flex';
+      ['qEditOpt1', 'qEditOpt2', 'qEditOpt3', 'qEditOpt4'].forEach(id => autoGrowOpt(document.getElementById(id)));
     }
 
     // 支援於題目 Modal 內 Ctrl+V 直接貼上圖片上傳
