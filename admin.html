@@ -365,6 +365,7 @@
           <button class="btn btn-soft" onclick="switchReportSub('absent')">⚠️ 未考名單</button>
           <button class="btn btn-soft" onclick="switchReportSub('items')">📊 誘答選項與級距分析</button>
           <button class="btn btn-soft" onclick="switchReportSub('compare')">🏫 跨班比較</button>
+          <button class="btn btn-warn" id="repEffortTabBtn" style="display:none;" onclick="switchReportSub('effort')">🌟 努力練習達標名單</button>
         </div>
       </div>
 
@@ -378,6 +379,26 @@
         <div class="table-wrap"><table id="repItemsTable"></table></div>
       </div>
       <div id="rep-compare" class="panel table-wrap" style="display:none;"><table id="repCompareTable"></table></div>
+      <div id="rep-effort" class="panel" style="display:none;">
+        <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;">🌟 努力練習達標名單（學習態度／加分名單產生器）</h3>
+            <div style="font-size:0.82rem; color:var(--muted);">系統自動排除「秒按亂猜」的超短用時紀錄，並可即時調整下方達標門檻。</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-soft" onclick="copyEffortQualifiedList()">📋 複製達標名單</button>
+            <button class="btn btn-primary" onclick="exportEffortCsv()">📥 匯出努力評估 CSV</button>
+          </div>
+        </div>
+        <div class="row" style="background:#f8fafc; border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:12px; gap:12px; font-size:0.84rem;">
+          <label>有效練習 ≥ <input type="number" id="effMinCount" value="2" min="1" style="width:62px; padding:4px 6px;" oninput="renderReports()" /> 次</label>
+          <label>單次認真 ≥ <input type="number" id="effMinSec" value="15" min="0" style="width:64px; padding:4px 6px;" oninput="renderReports()" /> 秒 <span style="color:var(--muted);">(防秒刷)</span></label>
+          <label>最高分 ≥ <input type="number" id="effMinBest" value="80" min="0" max="100" style="width:64px; padding:4px 6px;" oninput="renderReports()" /> 分</label>
+          <label style="cursor:pointer;"><input type="checkbox" id="effAllowImprove" checked onchange="renderReports()" /> 或較初次進步 ≥ <input type="number" id="effMinGain" value="15" min="1" style="width:58px; padding:4px 6px;" oninput="renderReports()" /> 分也算達標</label>
+        </div>
+        <div id="repEffortBadges" class="row" style="margin-bottom:10px;"></div>
+        <div class="table-wrap"><table id="repEffortTable"></table></div>
+      </div>
     </section>
 
     <!-- 3. 總題庫工作台 -->
@@ -1057,8 +1078,9 @@
 
     function switchReportSub(sub) {
       currentReportSub = sub;
-      ['cards', 'table', 'absent', 'items', 'compare'].forEach(s => {
-        document.getElementById('rep-' + s).style.display = (s === sub) ? 'block' : 'none';
+      ['cards', 'table', 'absent', 'items', 'compare', 'effort'].forEach(s => {
+        const el = document.getElementById('rep-' + s);
+        if (el) el.style.display = (s === sub) ? 'block' : 'none';
       });
       renderReports();
     }
@@ -1068,7 +1090,15 @@
       const isPractice = Boolean(dashData.isPracticePaper);
       document.getElementById('regradeBtn').style.display = isPractice ? 'none' : 'inline-flex';
       document.getElementById('unlockReviewBtn').style.display = isPractice ? 'none' : 'inline-flex';
+      document.getElementById('repEffortTabBtn').style.display = isPractice ? 'inline-flex' : 'none';
       if (isPractice) document.getElementById('syncScoresBtn').style.display = 'none';
+      if (!isPractice && currentReportSub === 'effort') {
+        currentReportSub = 'cards';
+        ['cards', 'table', 'absent', 'items', 'compare', 'effort'].forEach(s => {
+          const el = document.getElementById('rep-' + s);
+          if (el) el.style.display = (s === 'cards') ? 'block' : 'none';
+        });
+      }
 
       const cls = document.getElementById('reportClassSelect').value;
       const targetStudents = (cls === 'ALL' ? dashData.students : dashData.students.filter(s => s.className === cls))
@@ -1245,11 +1275,106 @@
       });
 
       const avgBest = bestScores.length ? (bestScores.reduce((a, b) => a + b, 0) / bestScores.length).toFixed(1) : '0';
+
+      // 努力練習評估分析
+      const minCount = Math.max(1, parseInt(document.getElementById('effMinCount').value, 10) || 2);
+      const minSec = Math.max(0, parseInt(document.getElementById('effMinSec').value, 10) || 15);
+      const minBest = Math.max(0, parseFloat(document.getElementById('effMinBest').value) || 80);
+      const allowImprove = document.getElementById('effAllowImprove').checked;
+      const minGain = Math.max(1, parseInt(document.getElementById('effMinGain').value, 10) || 15);
+
+      const effortRows = [];
+      let qualifiedCount = 0;
+      let activeTryingCount = 0;
+      let speedSpamCount = 0;
+
+      targetStudents.forEach(s => {
+        const recs = bySid[s.studentId.toLowerCase()] || [];
+        if (recs.length === 0) return;
+
+        const validRecs = recs.filter(r => (r.timeTaken || 0) >= minSec);
+        const totalCnt = recs.length;
+        const validCnt = validRecs.length;
+        const scoresPool = (validCnt > 0 ? validRecs : recs).map(r => r.score).filter(v => !isNaN(v));
+        const firstScore = scoresPool.length ? scoresPool[0] : 0;
+        const bestScore = scoresPool.length ? Math.max(...scoresPool) : 0;
+        const gain = Math.round((bestScore - firstScore) * 10) / 10;
+        const avgSec = Math.round(recs.reduce((a, r) => a + (r.timeTaken || 0), 0) / totalCnt);
+        const topCombo = Math.max(...recs.map(r => r.maxCombo || 0));
+
+        const isQualified = (validCnt >= minCount) && (bestScore >= minBest || (allowImprove && gain >= minGain));
+        const isSpam = (totalCnt >= minCount && validCnt < minCount);
+
+        let tier = '一般嘗試';
+        let badgeCls = 'b-blue';
+        let tierRank = 2;
+        if (isQualified) {
+          tier = bestScore >= minBest && gain >= minGain ? '🏆 模範達標' : '🌟 努力達標';
+          badgeCls = 'b-green';
+          tierRank = 0;
+          qualifiedCount++;
+        } else if (isSpam) {
+          tier = '⚠️ 疑似秒刷';
+          badgeCls = 'b-red';
+          tierRank = 3;
+          speedSpamCount++;
+        } else if (validCnt >= minCount) {
+          tier = '💪 次數達標(待精進)';
+          badgeCls = 'b-amber';
+          tierRank = 1;
+          activeTryingCount++;
+        }
+
+        effortRows.push({
+          className: s.className,
+          seatNo: s.seatNo,
+          name: s.name,
+          studentId: s.studentId,
+          tier,
+          badgeCls,
+          tierRank,
+          isQualified,
+          validCnt,
+          totalCnt,
+          firstScore,
+          bestScore,
+          gain,
+          avgSec,
+          topCombo
+        });
+      });
+
+      effortRows.sort((a, b) =>
+        (a.tierRank - b.tierRank) ||
+        (b.validCnt - a.validCnt) ||
+        (b.bestScore - a.bestScore) ||
+        (a.className.localeCompare(b.className)) ||
+        ((parseInt(a.seatNo, 10) || 0) - (parseInt(b.seatNo, 10) || 0))
+      );
+      window._latestEffortRows = effortRows;
+
+      document.getElementById('repEffortBadges').innerHTML = `
+        <span class="badge b-green">🌟 努力達標（建議加分）：${qualifiedCount} 人</span>
+        <span class="badge b-amber">💪 次數達標待精進：${activeTryingCount} 人</span>
+        <span class="badge b-red">⚠️ 疑似秒按刷次數：${speedSpamCount} 人</span>
+      `;
+      document.getElementById('repEffortTable').innerHTML = `
+        <thead><tr><th>班級</th><th>座號</th><th>姓名</th><th>努力判定</th><th>有效 / 總次數</th><th>初次 → 最高 (進步幅)</th><th>平均用時</th><th>最高連擊</th></tr></thead>
+        <tbody>${effortRows.map(e => `
+          <tr>
+            <td>${e.className}</td><td>${e.seatNo}</td><td><strong>${escapeHtml(e.name)}</strong></td>
+            <td><span class="badge ${e.badgeCls}">${e.tier}</span></td>
+            <td><strong>${e.validCnt}</strong> / ${e.totalCnt} 次</td>
+            <td>${e.firstScore} → <strong style="color:var(--accent);">${e.bestScore}</strong> ${e.gain > 0 ? `<span style="color:var(--success); font-weight:800;">(+${e.gain})</span>` : ''}</td>
+            <td>${e.avgSec} 秒</td>
+            <td>🔥 ${e.topCombo}</td>
+          </tr>`).join('') || '<tr><td colspan="8" style="text-align:center; color:var(--muted);">目前尚無學生練習紀錄</td></tr>'}</tbody>`;
+
       document.getElementById('reportStatsRow').innerHTML = `
         <span class="badge b-amber">🎮 練習模式歷史統計</span>
         <span class="badge b-blue">已練習 ${bestScores.length} / ${targetStudents.length} 人</span>
         <span class="badge b-green">總練習 ${totalAttempts} 人次</span>
-        <span class="badge b-green">最高分均分 ${avgBest}</span>
+        <span class="badge b-green" style="cursor:pointer;" onclick="switchReportSub('effort')">🌟 努力達標 ${qualifiedCount} 人（點此查看）</span>
         <span class="badge b-amber">全班最高連擊 🔥 ${maxClassCombo}</span>
       `;
 
@@ -1370,6 +1495,26 @@
         rows.push([g.paperId, g.studentId, g.className, g.seatNo, g.name, g.score, adj, g.timeTaken, g.anomalyCount, g.submittedAt]);
       });
       downloadCsv(rows, `${paperId}_成績報表.csv`);
+    }
+
+    function copyEffortQualifiedList() {
+      const list = (window._latestEffortRows || []).filter(e => e.isQualified);
+      if (list.length === 0) return alert('目前條件下尚無達標學生');
+      const txt = list.map(e => `${e.className}-${e.seatNo} ${e.name}（有效${e.validCnt}次/最高${e.bestScore}分）`).join('\n');
+      navigator.clipboard.writeText(txt).then(() => {
+        alert(`已複製 ${list.length} 位努力達標學生名單到剪貼簿！`);
+      }).catch(() => {
+        prompt('請手動複製以下名單：', txt);
+      });
+    }
+
+    function exportEffortCsv() {
+      const rows = window._latestEffortRows || [];
+      if (rows.length === 0) return alert('目前無資料可匯出');
+      const paperId = document.getElementById('reportPaperSelect').value;
+      const csvRows = [['班級', '座號', '學號', '姓名', '努力判定', '有效次數', '總練習次數', '初次分數', '最高分數', '進步幅度', '平均用時(秒)', '最高連擊']];
+      rows.forEach(e => csvRows.push([e.className, e.seatNo, e.studentId, e.name, e.tier, e.validCnt, e.totalCnt, e.firstScore, e.bestScore, e.gain, e.avgSec, e.topCombo]));
+      downloadCsv(csvRows, `${paperId}_努力練習評估名單.csv`);
     }
 
     // ========================================================================
