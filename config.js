@@ -6,7 +6,7 @@ window.TECH_EXAM_CONFIG = {
   APP_NAME: '生活科技線上測驗系統',
   PUBLIC_BASE_URL: 'https://eric-aicode.github.io/TechExam/',
   // 請替換為 GAS 部署後取得的 Web App /exec 網址
-  GAS_API_URL: 'https://script.google.com/macros/s/YOUR_DEPLOYED_WEBAPP_ID/exec',
+  GAS_API_URL: 'https://script.google.com/macros/s/AKfycbyHWx9sdhaW2QNfNOoqDeRi22mhUnIrHXXoQwYVVRPImplTtuB8OoHxx2fmdxJKqF_R/exec',
   // 請替換為 Google Cloud Console 申請的 Web OAuth 2.0 Client ID（供教師 Google 一鍵登入用）
   GOOGLE_CLIENT_ID: 'YOUR_GOOGLE_OAUTH_CLIENT_ID.apps.googleusercontent.com'
 };
