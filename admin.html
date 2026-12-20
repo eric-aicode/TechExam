@@ -244,6 +244,10 @@
           <label>請輸入信箱收到的 6 位數驗證碼</label>
           <input type="text" id="loginOtpInput" inputmode="numeric" maxlength="6" placeholder="輸入 6 位數字" style="font-size:1.25rem; letter-spacing:4px; text-align:center; font-weight:800;" onkeydown="if(event.key==='Enter')verifyAdminOtp()" />
         </div>
+        <label style="display:flex; align-items:flex-start; gap:6px; font-size:0.81rem; font-weight:700; color:#334155; cursor:pointer; margin-bottom:10px; line-height:1.4;">
+          <input type="checkbox" id="trustDeviceCheck" style="margin-top:3px;" />
+          <span>🔒 信任此個人裝置（7 天內重整／重開免收驗證碼；公用電腦請勿勾選）</span>
+        </label>
         <div class="row">
           <button class="btn btn-success" style="flex:1; justify-content:center;" onclick="verifyAdminOtp()">🔓 驗證並登入</button>
           <button id="resendOtpBtn" class="btn btn-soft" onclick="requestAdminOtp()">重新寄送</button>
@@ -636,12 +640,31 @@
     // ========================================================================
     // Email 6 碼 OTP 初始化與 10 分鐘閒置自動登出
     // ========================================================================
-    window.addEventListener('load', () => {
+    window.addEventListener('load', async () => {
       const lastEmail = localStorage.getItem('techexam_last_admin_email');
       if (lastEmail) document.getElementById('loginEmailInput').value = lastEmail;
       ['click', 'keydown', 'mousemove', 'scroll'].forEach(ev => {
         document.addEventListener(ev, resetIdleTimer, { passive: true });
       });
+
+      const savedDeviceToken = localStorage.getItem('techexam_trusted_device_token');
+      if (savedDeviceToken) {
+        document.getElementById('authMsg').style.color = '#2563eb';
+        document.getElementById('authMsg').innerText = '🔄 已偵測到此裝置的信任綁定，快速登入中...';
+        try {
+          const res = await callGasApi('resumeAdminWithDeviceToken', { trustedDeviceToken: savedDeviceToken });
+          if (res.status === 'success') {
+            document.getElementById('authMsg').style.color = 'var(--danger)';
+            document.getElementById('authMsg').innerText = '';
+            onLoginSuccess(res);
+            return;
+          }
+        } catch (err) {
+          localStorage.removeItem('techexam_trusted_device_token');
+          document.getElementById('authMsg').style.color = 'var(--danger)';
+          document.getElementById('authMsg').innerText = '⚠️ ' + err.message;
+        }
+      }
     });
 
     function resetIdleTimer() {
@@ -719,9 +742,10 @@
         document.getElementById('authMsg').innerText = '請輸入 6 位數字驗證碼';
         return;
       }
+      const trustDevice = document.getElementById('trustDeviceCheck').checked;
       document.getElementById('authMsg').innerText = '驗證驗證碼與課表權限中...';
       try {
-        const res = await callGasApi('verifyAdminEmailOtp', { email, otp });
+        const res = await callGasApi('verifyAdminEmailOtp', { email, otp, trustDevice });
         if (res.status === 'success') {
           onLoginSuccess(res);
         } else if (res.status === 'need_bind') {
@@ -750,7 +774,8 @@
           teacherId: document.getElementById('bindTeacherSelect').value,
           teacherName: document.getElementById('bindAdminNameInput').value.trim(),
           bindCode: document.getElementById('bindCodeInput').value.trim(),
-          claimSuper: document.getElementById('claimSuperCheck').checked
+          claimSuper: document.getElementById('claimSuperCheck').checked,
+          trustDevice: document.getElementById('trustDeviceCheck').checked
         });
         if (res.status === 'success') onLoginSuccess(res);
       } catch (err) {
@@ -761,6 +786,9 @@
     async function onLoginSuccess(res) {
       if (otpCooldownTimer) clearInterval(otpCooldownTimer);
       adminToken = res.adminToken;
+      if (res.trustedDeviceToken) {
+        localStorage.setItem('techexam_trusted_device_token', res.trustedDeviceToken);
+      }
       pendingBindTicket = '';
       document.getElementById('authScreen').style.display = 'none';
       resetIdleTimer();
@@ -772,6 +800,10 @@
       if (idleTimer) clearTimeout(idleTimer);
       if (otpCooldownTimer) clearInterval(otpCooldownTimer);
       try { if (adminToken) await callGasApi('adminLogout', { adminToken }); } catch (e) {}
+      // 若使用者主動點擊「登出」（非閒置自動登出），一併解除本機裝置信任綁定
+      if (!msg) {
+        localStorage.removeItem('techexam_trusted_device_token');
+      }
       adminToken = '';
       pendingBindTicket = '';
       document.getElementById('authScreen').style.display = 'flex';
