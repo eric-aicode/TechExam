@@ -452,6 +452,9 @@
       border-radius: 26px !important;
       border: 3px solid #fde68a;
       background: linear-gradient(180deg, #fffdf9 0%, #f4faff 100%) !important;
+      display: flex;
+      flex-direction: column;
+      max-height: 92vh;
       overflow: hidden;
       max-width: 840px !important;
     }
@@ -462,9 +465,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      position: sticky;
-      top: 0;
-      z-index: 5;
+      flex-shrink: 0;
     }
     .modal-hero-head h3 {
       margin: 0;
@@ -472,7 +473,7 @@
       font-weight: 900;
       text-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
     }
-    .modal-styled-body { padding: 18px 22px 22px; }
+    .modal-styled-body { padding: 18px 22px 22px; overflow-y: auto; flex: 1; }
     .q-sec-box {
       background: #ffffff;
       border: 1.5px solid #dbeafe;
