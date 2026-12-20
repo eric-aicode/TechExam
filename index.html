@@ -436,11 +436,20 @@
         <div class="msg-box" id="loginMsg"></div>
       </div>
 
-      <!-- 1.5 練習模式選單（若有多份練習卷或選擇標準/60秒極速） -->
+      <!-- 1.5 練習模式選單（累積等級 + 標準/60秒極速） -->
       <div id="view-practice-lobby" style="display:none; max-width:560px; margin:10px auto; text-align:center;">
-        <div class="brand-pill">🎮 練習模式 · 創客闖關大廳</div>
-        <h2 id="lobbyWelcome" style="margin:6px 0 4px;"></h2>
-        <p class="sub-txt" id="lobbyBestRecord"></p>
+        <div class="brand-pill">🎮 練習模式 · 等級累積大廳</div>
+        <h2 id="lobbyWelcome" style="margin:6px 0 6px;"></h2>
+
+        <div id="lobbyRankCard" style="background:#f8fafc; border:1px solid var(--border); border-radius:16px; padding:14px 16px; margin:10px 0 14px; text-align:left;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+            <strong id="lobbyRankTitle" style="font-size:1.05rem; color:var(--primary);">🔩 Lv.1 實習學徒</strong>
+            <span class="badge b-amber" id="lobbyTotalPtsBadge">累積 0 分</span>
+          </div>
+          <div style="font-size:0.84rem; color:var(--muted); margin-top:4px;" id="lobbyBestRecord"></div>
+          <div class="energy-bar-wrap" style="margin:8px 0 4px;"><div class="energy-bar-fill" id="lobbyRankBar"></div></div>
+          <div style="font-size:0.78rem; color:var(--muted);" id="lobbyRankNext"></div>
+        </div>
 
         <div class="field" id="practiceChoiceWrap" style="display:none;">
           <label>📚 選擇要練習的試卷</label>
@@ -449,14 +458,14 @@
 
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:16px;">
           <button class="btn btn-success" style="flex-direction:column; padding:18px;" onclick="beginQuiz('standard')">
-            <span style="font-size:1.5rem;">🌱</span>
-            <span>標準闖關練習</span>
-            <span style="font-size:0.78rem; opacity:0.9;">不限時 · 即時解析＋技能道具</span>
+            <span style="font-size:1.5rem;">📝</span>
+            <span>標準練習模式</span>
+            <span style="font-size:0.78rem; opacity:0.9;">不限時 · 交卷後給成績與錯題</span>
           </button>
           <button class="btn btn-warn" style="flex-direction:column; padding:18px;" onclick="beginQuiz('blitz')">
             <span style="font-size:1.5rem;">⏱️</span>
             <span>60 秒極速挑戰</span>
-            <span style="font-size:0.78rem;">限時衝連擊 · 刷破個人紀錄</span>
+            <span style="font-size:0.78rem;">限時作答 · 累積練習等級積分</span>
           </button>
         </div>
       </div>
@@ -469,8 +478,6 @@
             <strong id="stuMetaLabel" style="font-size:0.9rem;"></strong>
           </div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span class="badge b-amber" id="comboBadge" style="display:none;">🔥 0 Combo</span>
-            <button class="btn btn-soft" id="soundToggleBtn" style="padding:5px 10px; font-size:0.82rem; display:none;" onclick="toggleSound()">🔊 音效</button>
             <span class="badge" style="background:#0f172a; color:white; font-family:Consolas,monospace;" id="timerDisplay">⏳ 00:00</span>
             <button class="btn btn-warn" style="padding:6px 12px; font-size:0.85rem;" onclick="openSubmitCheck()">📋 交卷檢查</button>
           </div>
@@ -486,19 +493,10 @@
         <div class="q-focus-card">
           <div id="questionUnitBadge" style="font-size:0.8rem; color:var(--primary); font-weight:800;"></div>
           <div class="q-title" id="qTitle"></div>
-          <div id="practiceHintBox" style="display:none; background:#fffbeb; border:1px solid #fde68a; padding:10px 12px; border-radius:10px; font-size:0.88rem; color:#92400e; margin-top:8px;"></div>
           <div id="qImageBox"></div>
         </div>
 
         <div class="opts-grid" id="optsGrid"></div>
-
-        <div class="skills-bar" id="skillsBar" style="display:none;">
-          <span style="font-size:0.82rem; font-weight:800; color:#b45309;">⚡ 創客能量：<span id="energyPoints">0</span></span>
-          <button class="skill-btn" id="sk5050" onclick="useSkill5050()">✂️ 50/50 刪去 (-2⚡)</button>
-          <button class="skill-btn" id="skHint" onclick="useSkillHint()">💡 觀念提示 (-2⚡)</button>
-          <button class="skill-btn" id="skShield" onclick="useSkillShield()">🛡️ 連擊護盾 (-3⚡)</button>
-          <span class="badge b-blue" id="shieldOnBadge" style="display:none;">🛡️ 護盾守護中</span>
-        </div>
 
         <div class="nav-bar">
           <div style="display:flex; gap:8px;">
@@ -531,6 +529,15 @@
         <div class="brand-pill" id="resultRankPill">🎉 測驗完成</div>
         <div style="font-size:3.6rem; font-weight:900; color:var(--primary); line-height:1.1;" id="resultScore">0</div>
         <p class="sub-txt" id="resultMetaText" style="margin-top:6px;"></p>
+
+        <div id="resultPracticeLevelBox" style="display:none; background:#eff6ff; border:1px solid #bfdbfe; border-radius:14px; padding:14px 16px; margin:12px 0; text-align:left;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+            <strong id="resLevelTitle" style="color:#1d4ed8; font-size:1rem;"></strong>
+            <span class="badge b-green" id="resLevelGainBadge"></span>
+          </div>
+          <div class="energy-bar-wrap" style="margin:8px 0 4px;"><div class="energy-bar-fill" id="resLevelBar"></div></div>
+          <div style="font-size:0.82rem; color:var(--muted);" id="resLevelDesc"></div>
+        </div>
 
         <div id="weaknessDrillBox" style="display:none; background:#f0fdfa; border:1px solid #99f6e4; border-radius:14px; padding:14px; margin:14px 0; text-align:left; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
           <div>
@@ -594,14 +601,13 @@
     let paperMeta = null;
     let practiceChoices = [];
     let practiceModeType = 'standard'; // standard | blitz | drill
-    let practiceSalt = '';
+    let practiceSummary = null;
     let heartbeatMode = 'normal';
 
     let quizQuestions = [];
     let currentIdx = 0;
     let userAnswers = {};      // { qid: optIdx }
     let flaggedSet = new Set();
-    let practiceChecked = {};  // { qid: { isCorrect, chosenIdx } }
 
     let totalSeconds = 0;
     let serverStartTime = 0;
@@ -609,15 +615,6 @@
     let heartbeatHandle = null;
     let isQuizActive = false;
     let submissionId = '';
-
-    // 練習模式數位遊戲狀態
-    let curCombo = 0;
-    let maxPracticeCombo = 0;
-    let energyPts = 0;
-    let shieldOn = false;
-    let eliminatedByQ = {};
-    let soundEnabled = true;
-    let audioCtx = null;
 
     // 防作弊狀態
     let anomalyCount = 0;
@@ -702,6 +699,7 @@
         studentInfo = res.studentInfo;
         paperMeta = res.paperMeta;
         practiceChoices = res.practiceChoices || [];
+        practiceSummary = res.practiceSummary || null;
         heartbeatMode = res.heartbeatMode || 'normal';
 
         if (paperMeta.mode === 'P') {
@@ -726,9 +724,14 @@
       document.getElementById('view-practice-lobby').style.display = 'block';
       document.getElementById('lobbyWelcome').innerText = `哈囉 ${studentInfo.name}（${studentInfo.className}-${studentInfo.seatNo}）！`;
 
-      const bestKey = `techexam_best_${studentInfo.studentId}`;
-      const best = JSON.parse(localStorage.getItem(bestKey) || '{"score":0,"combo":0}');
-      document.getElementById('lobbyBestRecord').innerText = `🏆 個人最佳紀錄：最高 ${best.score} 分 ｜ 最高連擊 ${best.combo} Combo`;
+      const sum = practiceSummary || { attemptCount: 0, totalPoints: 0, bestScore: 0, rankTitle: '🔩 Lv.1 實習學徒', nextMin: 100, pointsToNext: 100, progressPct: 0 };
+      document.getElementById('lobbyRankTitle').innerText = sum.rankTitle;
+      document.getElementById('lobbyTotalPtsBadge').innerText = `累積 ${sum.totalPoints} 分`;
+      document.getElementById('lobbyBestRecord').innerText = `已完成 ${sum.attemptCount} 次練習 ｜ 歷史最高分：${sum.bestScore} 分`;
+      document.getElementById('lobbyRankBar').style.width = `${Math.max(4, sum.progressPct || 0)}%`;
+      document.getElementById('lobbyRankNext').innerText = sum.nextMin
+        ? `距離下一等級（${sum.nextMin} 分）還差 ${sum.pointsToNext} 分`
+        : '👑 已達最高創客宗師等級！';
 
       if (practiceChoices.length > 1) {
         document.getElementById('practiceChoiceWrap').style.display = 'block';
@@ -762,7 +765,6 @@
         paperMeta.title = res.title;
         paperMeta.mode = res.mode;
         paperMeta.timeLimitSec = (practiceModeType === 'blitz') ? 60 : res.timeLimitSec;
-        practiceSalt = res.practiceSalt || '';
         serverStartTime = res.serverStartTime || Date.now();
         submissionId = 'sub_' + paperMeta.paperId + '_' + studentInfo.studentId + '_' + Date.now();
 
@@ -801,12 +803,6 @@
     function restoreDraftIfValid() {
       userAnswers = {};
       flaggedSet = new Set();
-      practiceChecked = {};
-      curCombo = 0;
-      maxPracticeCombo = 0;
-      energyPts = 0;
-      shieldOn = false;
-      eliminatedByQ = {};
 
       if (paperMeta.mode !== 'T') return;
       const raw = localStorage.getItem(getDraftKey());
@@ -856,12 +852,9 @@
       const isPractice = (paperMeta.mode === 'P');
       document.getElementById('stuMetaLabel').innerText = `${studentInfo.className}-${studentInfo.seatNo} ${studentInfo.name}`;
       const modeBadge = document.getElementById('quizModeBadge');
-      modeBadge.innerText = isPractice ? (practiceModeType === 'blitz' ? '⏱️ 60秒極速挑戰' : '🎮 創客闖關練習') : '🔒 正式測驗';
+      modeBadge.innerText = isPractice ? (practiceModeType === 'blitz' ? '⏱️ 60秒極速挑戰' : (practiceModeType === 'drill' ? '🔥 錯題重練' : '📝 練習模式')) : '🔒 正式測驗';
       modeBadge.className = 'badge ' + (isPractice ? 'b-green' : 'b-blue');
-
-      document.getElementById('comboBadge').style.display = isPractice ? 'inline-flex' : 'none';
-      document.getElementById('soundToggleBtn').style.display = isPractice ? 'inline-flex' : 'none';
-      document.getElementById('skillsBar').style.display = (isPractice && paperMeta.practiceGame !== false) ? 'flex' : 'none';
+      document.getElementById('stageLabel').innerText = isPractice ? (practiceSummary ? practiceSummary.rankTitle : '') : '';
 
       // 浮水印僅於正式測驗開啟
       const wmLayer = document.getElementById('watermarkLayer');
@@ -997,7 +990,6 @@
 
       document.getElementById('questionUnitBadge').innerText = `${q.unit ? '📌 ' + q.unit + ' · ' : ''}本題配分 ${q.points} 分`;
       document.getElementById('qTitle').innerText = `${currentIdx + 1}. ${q.question}`;
-      document.getElementById('practiceHintBox').style.display = 'none';
 
       // 題目圖片
       const imgBox = document.getElementById('qImageBox');
@@ -1015,14 +1007,12 @@
       // 選項渲染（桌機／平板固定 2×2 田字排列，僅超窄手機自動單欄）
       const optsGrid = document.getElementById('optsGrid');
       optsGrid.className = 'opts-grid';
-      const elimSet = eliminatedByQ[q.id] || [];
       const chosen = userAnswers[q.id];
 
       optsGrid.innerHTML = q.options.map((opt, idx) => {
         const cls = ['opt-btn', 'c' + (idx + 1)];
         const isSel = (chosen === opt.optIdx);
         if (isSel) cls.push('selected');
-        if (elimSet.includes(opt.optIdx)) cls.push('eliminated');
         const imgTag = opt.imageUrl
           ? `<img src="${opt.imageUrl}" data-fid="${opt.fileId || ''}" onerror="handleImageFallback(this)" alt="選項圖片" />`
           : '';
@@ -1036,7 +1026,6 @@
           </button>`;
       }).join('');
 
-      updatePracticeHud();
       updateNavButtons();
       updateNeutralMascot();
     }
@@ -1063,12 +1052,13 @@
     }
 
     function updateNeutralMascot() {
-      if (paperMeta.mode === 'P') return;
       const pct = Object.keys(userAnswers).length / quizQuestions.length;
       if (pct >= 0.8) {
         setMascot('🔥', 'Final sprint! 最後衝刺！', '快寫完了，記得用「交卷檢查」確認有沒有漏題喔！');
       } else if (pct >= 0.5) {
         setMascot('⚡', 'Halfway there! 完成一半囉！', '作答節奏很穩，繼續保持專注！');
+      } else if (paperMeta.mode === 'P') {
+        setMascot('📝', 'Practice Mode! 專心練習中', '全部完成並交卷送出後，系統會顯示分數、錯題詳解並累積練習等級！');
       } else {
         setMascot('🤖', 'Stay Focused! 專注作答中', '不確定的題目可以先點「🚩 標記檢查」，最後再回頭思考。');
       }
@@ -1081,119 +1071,22 @@
     }
 
     // ========================================================================
-    // 選答案邏輯（區分 正式測驗 vs 練習模式創客闖關）
+    // 選答案邏輯（練習模式同樣專心作答，交卷時統一計分與批改對錯）
     // ========================================================================
-    async function selectOption(optIdx) {
+    function selectOption(optIdx) {
       const q = quizQuestions[currentIdx];
       userAnswers[q.id] = optIdx;
       saveDraft();
       renderMatrix();
+      renderCurrentQuestion();
 
       if (paperMeta.mode === 'T') {
-        renderCurrentQuestion();
-        // 大會考降載模式下，每完成 10 題送一次進度里程碑
         const ansCnt = Object.keys(userAnswers).length;
         if (heartbeatMode === 'alert_only' && ansCnt > 0 && ansCnt % 10 === 0 && ansCnt !== lastMilestoneSent) {
           lastMilestoneSent = ansCnt;
           sendHeartbeatNow('milestone_' + ansCnt);
         }
-        return;
       }
-
-      // 練習模式：WebCrypto SHA-256 比對 answerHash（零網路延遲！）
-      const hashHex = await sha256Hex(`${q.id}|${optIdx}|${practiceSalt}`);
-      const isCorrect = (hashHex === q.answerHash);
-      const alreadyChecked = practiceChecked[q.id];
-
-      if (!alreadyChecked) {
-        practiceChecked[q.id] = { isCorrect: isCorrect, chosenIdx: optIdx };
-        if (isCorrect) {
-          curCombo++;
-          energyPts++;
-          if (curCombo > maxPracticeCombo) maxPracticeCombo = curCombo;
-          playSynthSound(curCombo >= 3 ? 'levelup' : 'correct');
-          celebrateComboFeedback(curCombo);
-        } else {
-          if (shieldOn) {
-            shieldOn = false;
-            playSynthSound('shield');
-            setMascot('🛡️', 'Shield Saved Your Combo!', `護盾保住了 ${curCombo} 連擊！解析提示：${q.hintText}`);
-          } else {
-            curCombo = 0;
-            playSynthSound('wrong');
-            setMascot('💡', 'Prototype & Iterate! 調整參數再試試！', `提示解析：${q.hintText}`);
-          }
-        }
-      } else {
-        setMascot('📝', isCorrect ? 'Nice correction! 訂正對了！' : 'Keep trying!', q.hintText);
-      }
-
-      renderCurrentQuestion();
-    }
-
-    function celebrateComboFeedback(combo) {
-      if (combo >= 8) {
-        setMascot('🚀', `LASER OVERDRIVE! ${combo} Combo!!`, '雷射滿載超頻！CNC 等級的精準度（+1⚡ 能量）！');
-      } else if (combo >= 5) {
-        setMascot('⚙️', `GEAR DRIVE ACTIVE! ${combo} Combo!`, '齒輪啟動！獲得「齒輪大師」稱號加持（+1⚡ 能量）！');
-      } else if (combo >= 3) {
-        setMascot('⚡', `CIRCUIT ONLINE! ${combo} Combo!`, '電路接通啦！作品發光啟動中（+1⚡ 能量）！');
-      } else {
-        setMascot('✨', `Nice! ${combo} Combo! (+1⚡)`, '答對了！繼續連擊累積創客能量吧！');
-      }
-    }
-
-    function updatePracticeHud() {
-      if (paperMeta.mode !== 'P') return;
-      const comboBadge = document.getElementById('comboBadge');
-      comboBadge.innerText = `🔥 ${curCombo} Combo`;
-      comboBadge.className = 'badge ' + (curCombo >= 3 ? 'b-hot' : 'b-amber');
-
-      let stageTxt = '🔩 零件備料 (0-2)';
-      if (curCombo >= 8) stageTxt = '🚀 雷射滿載 (8+)';
-      else if (curCombo >= 5) stageTxt = '⚙️ 齒輪啟動 (5+)';
-      else if (curCombo >= 3) stageTxt = '⚡ 電路接通 (3+)';
-      document.getElementById('stageLabel').innerText = stageTxt;
-
-      document.getElementById('energyPoints').innerText = energyPts;
-      document.getElementById('sk5050').disabled = (energyPts < 2 || !!eliminatedByQ[quizQuestions[currentIdx].id]);
-      document.getElementById('skHint').disabled = (energyPts < 2);
-      document.getElementById('skShield').disabled = (energyPts < 3 || shieldOn);
-      document.getElementById('shieldOnBadge').style.display = shieldOn ? 'inline-flex' : 'none';
-    }
-
-    // 三大數位技能道具
-    async function useSkill5050() {
-      const q = quizQuestions[currentIdx];
-      if (energyPts < 2 || eliminatedByQ[q.id]) return;
-      energyPts -= 2;
-      const wrongIndices = [];
-      for (let i = 1; i <= 4; i++) {
-        const h = await sha256Hex(`${q.id}|${i}|${practiceSalt}`);
-        if (h !== q.answerHash) wrongIndices.push(i);
-      }
-      eliminatedByQ[q.id] = wrongIndices.slice(0, 2);
-      playSynthSound('skill');
-      renderCurrentQuestion();
-    }
-
-    function useSkillHint() {
-      const q = quizQuestions[currentIdx];
-      if (energyPts < 2) return;
-      energyPts -= 2;
-      const box = document.getElementById('practiceHintBox');
-      box.style.display = 'block';
-      box.innerText = '💡 觀念提示：' + (q.hintText || '仔細回想課堂原則！');
-      playSynthSound('skill');
-      updatePracticeHud();
-    }
-
-    function useSkillShield() {
-      if (energyPts < 3 || shieldOn) return;
-      energyPts -= 3;
-      shieldOn = true;
-      playSynthSound('skill');
-      updatePracticeHud();
     }
 
     // ========================================================================
@@ -1284,7 +1177,7 @@
           const idx = map[e.key.toLowerCase()];
           if (idx !== undefined) {
             const q = quizQuestions[currentIdx];
-            if (q && q.options[idx] && !(eliminatedByQ[q.id] || []).includes(q.options[idx].optIdx)) {
+            if (q && q.options[idx]) {
               selectOption(q.options[idx].optIdx);
             }
           }
@@ -1392,16 +1285,20 @@
 
       document.getElementById('resultRankPill').innerText = res.rankTitle || '🎉 測驗完成';
       document.getElementById('resultScore').innerText = res.score;
-      const comboShown = (paperMeta.mode === 'P') ? Math.max(maxPracticeCombo, res.maxCombo || 0) : (res.maxCombo || 0);
-      document.getElementById('resultMetaText').innerText = `滿分 ${res.totalScore} 分 ｜ 用時 ${formatSec(res.timeTaken)} ｜ 最高連擊 ${comboShown} Combo`;
+      document.getElementById('resultMetaText').innerText = `滿分 ${res.totalScore} 分 ｜ 用時 ${formatSec(res.timeTaken)} ｜ 最高連答 ${res.maxCombo || 0} 題`;
 
-      if (paperMeta.mode === 'P') {
-        const bestKey = `techexam_best_${studentInfo.studentId}`;
-        const prev = JSON.parse(localStorage.getItem(bestKey) || '{"score":0,"combo":0}');
-        localStorage.setItem(bestKey, JSON.stringify({
-          score: Math.max(prev.score, res.score),
-          combo: Math.max(prev.combo, comboShown)
-        }));
+      const lvlBox = document.getElementById('resultPracticeLevelBox');
+      if (paperMeta.mode === 'P' && res.practiceSummary) {
+        practiceSummary = res.practiceSummary;
+        const sum = res.practiceSummary;
+        lvlBox.style.display = 'block';
+        document.getElementById('resLevelTitle').innerText = res.leveledUp ? `🎉 升級啦！${sum.rankTitle}` : `🏅 ${sum.rankTitle}`;
+        document.getElementById('resLevelGainBadge').innerText = res.isDrill ? '錯題複習完成' : `本次 +${res.score} 積分`;
+        document.getElementById('resLevelBar').style.width = `${Math.max(4, sum.progressPct || 0)}%`;
+        document.getElementById('resLevelDesc').innerText = `總累積練習分數：${sum.totalPoints} 分（共完成 ${sum.attemptCount} 次 · 最高 ${sum.bestScore} 分）` +
+          (sum.nextMin ? ` ｜ 距下一級還差 ${sum.pointsToNext} 分` : ' ｜ 已達最高創客宗師等級！');
+      } else {
+        lvlBox.style.display = 'none';
       }
 
       const retryBtn = document.getElementById('retryPracticeBtn');
@@ -1441,9 +1338,6 @@
       practiceModeType = 'drill';
       userAnswers = {};
       flaggedSet = new Set();
-      practiceChecked = {};
-      curCombo = 0;
-      eliminatedByQ = {};
       submissionId = 'sub_drill_' + Date.now();
       enterQuizView();
     }
@@ -1458,48 +1352,6 @@
         localStorage.removeItem(getDraftKey());
       }
       location.reload();
-    }
-
-    // ========================================================================
-    // 工具函式：WebCrypto SHA-256、Web Audio 合成音效、圖片放大
-    // ========================================================================
-    async function sha256Hex(str) {
-      const buf = new TextEncoder().encode(str);
-      const hashBuf = await crypto.subtle.digest('SHA-256', buf);
-      return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-
-    function toggleSound() {
-      soundEnabled = !soundEnabled;
-      document.getElementById('soundToggleBtn').innerText = soundEnabled ? '🔊 音效' : '🔇 靜音';
-    }
-
-    function playSynthSound(kind) {
-      if (!soundEnabled) return;
-      try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const now = audioCtx.currentTime;
-        const notes = {
-          correct: [523.25, 659.25],
-          levelup: [523.25, 659.25, 783.99, 1046.5],
-          wrong: [330, 261.63],
-          shield: [440, 587.33],
-          skill: [659.25, 880]
-        }[kind] || [523.25];
-
-        notes.forEach((freq, i) => {
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = kind === 'wrong' ? 'triangle' : 'sine';
-          osc.frequency.setValueAtTime(freq, now + i * 0.08);
-          gain.gain.setValueAtTime(0.12, now + i * 0.08);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.16);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.start(now + i * 0.08);
-          osc.stop(now + i * 0.08 + 0.18);
-        });
-      } catch (e) {}
     }
 
     function openLightbox(src) {
