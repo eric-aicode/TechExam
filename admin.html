@@ -1358,28 +1358,77 @@
         </div>`).join('');
     }
 
+    function parseCsvMatrix(text) {
+      const cleanText = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
+      const rows = [];
+      let row = [], cur = '', inQ = false;
+      for (let i = 0; i < cleanText.length; i++) {
+        const ch = cleanText[i];
+        if (inQ) {
+          if (ch === '"') {
+            if (cleanText[i + 1] === '"') { cur += '"'; i++; }
+            else inQ = false;
+          } else {
+            cur += ch;
+          }
+        } else {
+          if (ch === '"') inQ = true;
+          else if (ch === ',') { row.push(cur); cur = ''; }
+          else if (ch === '\r') { if (cleanText[i + 1] === '\n') i++; rows.push([...row, cur]); row = []; cur = ''; }
+          else if (ch === '\n') { rows.push([...row, cur]); row = []; cur = ''; }
+          else cur += ch;
+        }
+      }
+      if (cur.length > 0 || row.length > 0) rows.push([...row, cur]);
+      return rows;
+    }
+
     function handleImportFile(input) {
       const f = input.files && input.files[0];
       if (!f) return;
       const reader = new FileReader();
       reader.onload = ev => {
         const text = ev.target.result;
-        if (f.name.endsWith('.json')) {
+        const existingNorms = new Set(masterBankList.map(q => q.question.replace(/[\s\p{P}]/gu, '')));
+        let list = [];
+        if (f.name.toLowerCase().endsWith('.json')) {
           const j = JSON.parse(text);
-          const list = Array.isArray(j) ? j : (j.questions || []);
-          renderImportPreview(list.map(q => ({
+          const arr = Array.isArray(j) ? j : (j.questions || []);
+          list = arr.map(q => ({
             book: q.book || '', unit: q.unit || '', difficulty: q.difficulty || '中',
-            question: q.question, options: q.optionsRaw || q.options, correctIndex: q.correctIndex,
+            question: String(q.question || '').trim(), options: q.optionsRaw || q.options || ['', '', '', ''],
+            correctIndex: parseInt(q.correctIndex, 10) || 1,
             imageUrl: q.rawImageUrl || q.imageUrl || '', explanation: q.explanation || ''
-          })));
+          })).filter(x => x.question);
         } else {
-          const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-          const list = lines.slice(1).map(l => {
-            const c = l.split(',');
-            return { book: c[0] || '', unit: c[1] || '', difficulty: c[2] || '中', question: c[3] || '', options: [c[4] || '', c[5] || '', c[6] || '', c[7] || ''], correctIndex: parseInt(c[8], 10) || 1, imageUrl: c[9] || '', explanation: c[10] || '' };
-          }).filter(x => x.question);
-          renderImportPreview(list);
+          const rows = parseCsvMatrix(text).filter(r => r.some(c => String(c || '').trim() !== ''));
+          if (rows.length >= 2) {
+            const h0 = String(rows[0][0] || '').trim().toLowerCase();
+            const isLegacy7Col = (h0 === 'subject' || h0 === '題目');
+            list = rows.slice(1).map(c => {
+              if (isLegacy7Col) {
+                return {
+                  book: '8上', unit: String(c[6] || '匯入題庫').trim(), difficulty: '中',
+                  question: String(c[0] || '').trim(),
+                  options: [c[1] || '', c[2] || '', c[3] || '', c[4] || ''].map(x => String(x).trim()),
+                  correctIndex: parseInt(c[5], 10) || 1, imageUrl: '', explanation: ''
+                };
+              }
+              return {
+                book: String(c[0] || '').trim(), unit: String(c[1] || '').trim(), difficulty: String(c[2] || '中').trim(),
+                question: String(c[3] || '').trim(),
+                options: [c[4] || '', c[5] || '', c[6] || '', c[7] || ''].map(x => String(x).trim()),
+                correctIndex: parseInt(c[8], 10) || 1,
+                imageUrl: String(c[9] || '').trim(), explanation: String(c[10] || '').trim()
+              };
+            }).filter(x => x.question);
+          }
         }
+        list.forEach(item => {
+          item.isDup = existingNorms.has(item.question.replace(/[\s\p{P}]/gu, ''));
+        });
+        renderImportPreview(list);
+        input.value = '';
       };
       reader.readAsText(f, 'UTF-8');
     }
