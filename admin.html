@@ -437,7 +437,6 @@
         <div id="superSettingsGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px;"></div>
         <div class="row" style="margin-top:12px;">
           <button class="btn btn-primary" onclick="saveSuperSettings()">💾 儲存系統核心設定</button>
-          <button class="btn btn-warn" onclick="migrateLegacy114A()">📦 一鍵遷移舊版「114A」題庫進總題庫</button>
         </div>
       </div>
 
@@ -1981,14 +1980,6 @@
       await callGasApi('updateAppSettings', { adminToken, settings });
       alert('核心設定已更新！');
       await reloadDashboard();
-    }
-
-    async function migrateLegacy114A() {
-      const name = prompt('請輸入欲遷移的舊版題庫工作表名稱：', '114A');
-      if (!name) return;
-      const res = await callGasApi('migrateLegacySheet', { adminToken, sheetName: name });
-      alert(`遷移完成！已匯入 ${res.importedCount} 題至總題庫，並建立試卷 ${res.paperId}`);
-      await reloadDashboard(res.paperId);
     }
 
     async function loadTimetableDiff() {
