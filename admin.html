@@ -349,8 +349,8 @@
           </div>
           <div class="row">
             <button class="btn btn-accent" id="syncScoresBtn" style="display:none;" onclick="submitBatchScores()">💾 同步調分 (<span id="modCountSpan">0</span>)</button>
-            <button class="btn btn-warn" onclick="regradeCurrentPaper()">🔄 依最新正解重算全班分數</button>
-            <button class="btn btn-soft" onclick="togglePaperReviewUnlock()">🔓 切換公布錯題正解</button>
+            <button class="btn btn-warn" id="regradeBtn" onclick="regradeCurrentPaper()">🔄 依最新正解重算全班分數</button>
+            <button class="btn btn-soft" id="unlockReviewBtn" onclick="togglePaperReviewUnlock()">🔓 切換公布錯題正解</button>
             <button class="btn btn-primary" onclick="exportGradesCsv()">📥 匯出 CSV</button>
           </div>
         </div>
@@ -937,14 +937,23 @@
 
         return `
           <div class="seat-card ${s.status}">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:4px;">
               <strong>${s.seatNo}. ${escapeHtml(s.name)}</strong>
               ${s.status === 'idle' ? `<button class="btn btn-soft" style="padding:2px 6px; font-size:0.7rem;" onclick="genRescue('${s.studentId}','${escapeHtml(s.name)}')">臨時碼</button>` : ''}
+              ${s.status === 'done' ? `<button class="btn btn-soft" style="padding:2px 6px; font-size:0.7rem;" title="允許此生補考 / 重考一次" onclick="allowRetakeFromLive('${s.studentId}','${escapeHtml(s.name)}')">🔓 補考</button>` : ''}
             </div>
             <div style="font-size:0.76rem; color:#334155; margin-top:4px; font-weight:700;">${info}</div>
             <div class="pbar"><div style="width:${pct}%"></div></div>
           </div>`;
       }).join('');
+    }
+
+    async function allowRetakeFromLive(sid, name) {
+      const paper = getEffectivePaperForClass(currentLiveClass);
+      if (!paper || !paper.paperId) return;
+      if (!confirm(`確定要讓「${name} (${sid})」重新考一次嗎？\n\n將清除其目前狀態並標記為允許補考，學生重新登入即可再次作答。`)) return;
+      await callGasApi('resetStudentAttempt', { adminToken, paperId: paper.paperId, studentId: sid, deleteRow: false });
+      await refreshLiveMonitor();
     }
 
     async function genRescue(sid, name) {
@@ -1025,9 +1034,19 @@
 
     function renderReports() {
       if (!dashData) return;
+      const isPractice = Boolean(dashData.isPracticePaper);
+      document.getElementById('regradeBtn').style.display = isPractice ? 'none' : 'inline-flex';
+      document.getElementById('unlockReviewBtn').style.display = isPractice ? 'none' : 'inline-flex';
+      if (isPractice) document.getElementById('syncScoresBtn').style.display = 'none';
+
       const cls = document.getElementById('reportClassSelect').value;
       const targetStudents = (cls === 'ALL' ? dashData.students : dashData.students.filter(s => s.className === cls))
         .slice().sort((a, b) => (a.className.localeCompare(b.className)) || ((parseInt(a.seatNo, 10) || 0) - (parseInt(b.seatNo, 10) || 0)));
+
+      if (isPractice) {
+        renderPracticeReports(targetStudents, cls);
+        return;
+      }
 
       const validGrades = dashData.grades.filter(g => g.status !== '已重置補考');
       const gradeBySid = {};
@@ -1063,7 +1082,10 @@
                 <strong style="color:var(--primary); min-width:34px; text-align:center;">${scoreVal}</strong>
                 <button class="btn btn-soft" style="padding:2px 8px;" onclick="adjustScore('${key}', ${g.score}, 5)">+5</button>
               </div>
-              <button class="btn btn-soft" style="width:100%; justify-content:center; margin-top:6px; padding:3px; font-size:0.74rem;" onclick="allowRetake('${s.studentId}','${escapeHtml(s.name)}')">🔓 允許補考</button>
+              <div class="row" style="gap:4px; margin-top:6px;">
+                <button class="btn btn-soft" style="flex:1; justify-content:center; padding:3px; font-size:0.72rem;" onclick="allowRetake('${s.studentId}','${escapeHtml(s.name)}', false)">🔓 補考</button>
+                <button class="btn btn-danger" style="flex:1; justify-content:center; padding:3px; font-size:0.72rem;" onclick="allowRetake('${s.studentId}','${escapeHtml(s.name)}', true)">🗑️ 刪成績</button>
+              </div>
             ` : `<div style="color:var(--muted); margin-top:6px;">未交</div>`}
           </div>`);
 
@@ -1077,6 +1099,7 @@
             <td>${g ? g.timeTaken + 's' : '--'}</td>
             <td>${g ? (g.anomalyCount + ' (' + detailStr + ')') : '--'}</td>
             <td>${g ? g.submittedAt : '--'}</td>
+            <td class="row" style="gap:4px;">${g ? `<button class="btn btn-soft" style="padding:2px 6px; font-size:0.74rem;" onclick="allowRetake('${s.studentId}','${escapeHtml(s.name)}', false)">🔓 補考</button><button class="btn btn-danger" style="padding:2px 6px; font-size:0.74rem;" onclick="allowRetake('${s.studentId}','${escapeHtml(s.name)}', true)">🗑️ 刪成績</button>` : '--'}</td>
           </tr>`);
       });
 
@@ -1090,7 +1113,7 @@
       `;
 
       document.getElementById('repCardsGrid').innerHTML = cardsHtml.join('');
-      document.getElementById('repTable').innerHTML = `<thead><tr><th>班級</th><th>座號</th><th>姓名</th><th>狀態</th><th>原始</th><th>調分(√x×10)</th><th>用時</th><th>異常明細</th><th>提交時間</th></tr></thead><tbody>${tableRows.join('')}</tbody>`;
+      document.getElementById('repTable').innerHTML = `<thead><tr><th>班級</th><th>座號</th><th>姓名</th><th>狀態</th><th>原始</th><th>調分(√x×10)</th><th>用時</th><th>異常明細</th><th>提交時間</th><th>操作</th></tr></thead><tbody>${tableRows.join('')}</tbody>`;
       document.getElementById('repAbsentGrid').innerHTML = absentHtml.join('') || '<div>🎉 全部同學皆已完成！</div>';
 
       // 級距與誘答選項分析
@@ -1132,6 +1155,127 @@
         }).join('')}</tbody>`;
     }
 
+    function renderPracticeReports(targetStudents, cls) {
+      const allRecs = dashData.practiceRecords || [];
+      const filteredRecs = (cls === 'ALL' ? allRecs : allRecs.filter(r => r.className === cls));
+      const bySid = {};
+      filteredRecs.forEach(r => {
+        const k = r.studentId.toLowerCase();
+        if (!bySid[k]) bySid[k] = [];
+        bySid[k].push(r);
+      });
+
+      const bestScores = [];
+      let totalAttempts = 0;
+      let maxClassCombo = 0;
+      let unpracticedCount = 0;
+      const cardsHtml = [];
+      const absentHtml = [];
+
+      targetStudents.forEach(s => {
+        const recs = bySid[s.studentId.toLowerCase()] || [];
+        if (recs.length === 0) {
+          unpracticedCount++;
+          absentHtml.push(`<div class="seat-card"><strong>${s.className}-${s.seatNo} ${escapeHtml(s.name)}</strong><div style="font-size:0.78rem; color:var(--muted); margin-top:4px;">尚未練習 (${s.studentId})</div></div>`);
+          cardsHtml.push(`
+            <div class="seat-card">
+              <div style="font-size:0.74rem; color:var(--muted);">${s.className}-${s.seatNo}</div>
+              <strong>${escapeHtml(s.name)}</strong>
+              <div style="color:var(--muted); font-size:0.8rem; margin-top:6px;">尚未練習</div>
+            </div>`);
+        } else {
+          totalAttempts += recs.length;
+          const validScores = recs.map(r => r.score).filter(v => !isNaN(v));
+          const best = validScores.length ? Math.max(...validScores) : 0;
+          const latest = recs[recs.length - 1];
+          const topCombo = Math.max(...recs.map(r => r.maxCombo || 0));
+          bestScores.push(best);
+          if (topCombo > maxClassCombo) maxClassCombo = topCombo;
+
+          const historyListHtml = recs.slice().reverse().map((r, i) =>
+            `<div style="display:flex; justify-content:space-between; font-size:0.72rem; color:#475569; border-top:1px dashed #e2e8f0; padding:2px 0;">
+              <span>#${recs.length - i} (${escapeHtml(r.submittedAt.split(' ')[1] || r.submittedAt)})</span>
+              <strong>${r.score}分 · 🔥${r.maxCombo}</strong>
+            </div>`
+          ).join('');
+
+          cardsHtml.push(`
+            <div class="seat-card done" style="text-align:left;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:0.74rem; color:var(--muted);">${s.className}-${s.seatNo}</span>
+                <span class="badge b-blue" style="padding:1px 6px; font-size:0.7rem;">練 ${recs.length} 次</span>
+              </div>
+              <div style="margin:2px 0;"><strong>${escapeHtml(s.name)}</strong></div>
+              <div style="font-size:0.82rem; color:var(--accent); font-weight:800;">最高 ${best} 分 ｜ 🔥 ${topCombo} 連擊</div>
+              <div style="font-size:0.74rem; color:var(--muted); margin-bottom:4px;">最近：${latest.score} 分</div>
+              <div style="max-height:74px; overflow-y:auto;">${historyListHtml}</div>
+            </div>`);
+        }
+      });
+
+      const avgBest = bestScores.length ? (bestScores.reduce((a, b) => a + b, 0) / bestScores.length).toFixed(1) : '0';
+      document.getElementById('reportStatsRow').innerHTML = `
+        <span class="badge b-amber">🎮 練習模式歷史統計</span>
+        <span class="badge b-blue">已練習 ${bestScores.length} / ${targetStudents.length} 人</span>
+        <span class="badge b-green">總練習 ${totalAttempts} 人次</span>
+        <span class="badge b-green">最高分均分 ${avgBest}</span>
+        <span class="badge b-amber">全班最高連擊 🔥 ${maxClassCombo}</span>
+      `;
+
+      document.getElementById('repCardsGrid').innerHTML = cardsHtml.join('');
+      const sortedHistory = filteredRecs.slice().reverse();
+      document.getElementById('repTable').innerHTML = `
+        <thead><tr><th>班級</th><th>座號</th><th>姓名</th><th>練習時間</th><th>練習分數</th><th>用時</th><th>最高連擊</th></tr></thead>
+        <tbody>${sortedHistory.map(r => `
+          <tr>
+            <td>${r.className}</td><td>${r.seatNo}</td><td>${escapeHtml(r.name)}</td>
+            <td>${escapeHtml(r.submittedAt)}</td>
+            <td><strong style="color:var(--primary);">${!isNaN(r.score) ? r.score : '--'}</strong></td>
+            <td>${r.timeTaken}s</td>
+            <td>🔥 ${r.maxCombo}</td>
+          </tr>`).join('') || '<tr><td colspan="7" style="text-align:center; color:var(--muted);">尚無練習紀錄</td></tr>'}</tbody>`;
+      document.getElementById('repAbsentGrid').innerHTML = absentHtml.join('') || '<div>🎉 本班全部同學皆已練習過！</div>';
+
+      // 級距分佈（依每人最高練習分）
+      const bins = [
+        { label: '90–100', cnt: bestScores.filter(x => x >= 90).length },
+        { label: '80–89', cnt: bestScores.filter(x => x >= 80 && x < 90).length },
+        { label: '70–79', cnt: bestScores.filter(x => x >= 70 && x < 80).length },
+        { label: '60–69', cnt: bestScores.filter(x => x >= 60 && x < 70).length },
+        { label: '0–59', cnt: bestScores.filter(x => x < 60).length }
+      ];
+      const maxBin = Math.max(1, ...bins.map(b => b.cnt));
+      document.getElementById('repHistogram').innerHTML = bins.map(b => `
+        <div class="hist-row">
+          <strong style="width:65px;">${b.label}</strong>
+          <div class="hist-bar"><div style="width:${Math.round((b.cnt / maxBin) * 100)}%;"></div></div>
+          <span style="width:45px; text-align:right;">${b.cnt} 人</span>
+        </div>`).join('');
+      document.getElementById('repItemsTable').innerHTML = '<tbody><tr><td style="color:var(--muted);">練習模式為多題重覆闖關練習，此區僅統計最高分級距分布。</td></tr></tbody>';
+
+      // 跨班練習統計比較
+      const cmpMap = {};
+      allRecs.forEach(r => {
+        if (!cmpMap[r.className]) cmpMap[r.className] = { attempts: 0, bySid: {} };
+        cmpMap[r.className].attempts++;
+        const k = r.studentId.toLowerCase();
+        const prev = cmpMap[r.className].bySid[k] || { best: -1, combo: 0 };
+        cmpMap[r.className].bySid[k] = {
+          best: Math.max(prev.best, isNaN(r.score) ? 0 : r.score),
+          combo: Math.max(prev.combo, r.maxCombo || 0)
+        };
+      });
+      document.getElementById('repCompareTable').innerHTML = `
+        <thead><tr><th>班級</th><th>已練習人數</th><th>總練習人次</th><th>最高分均分</th><th>最高連擊紀錄</th></tr></thead>
+        <tbody>${Object.keys(cmpMap).sort().map(c => {
+          const obj = cmpMap[c];
+          const sids = Object.values(obj.bySid);
+          const avgB = sids.length ? (sids.reduce((x, y) => x + y.best, 0) / sids.length).toFixed(1) : '0';
+          const topC = sids.length ? Math.max(...sids.map(y => y.combo)) : 0;
+          return `<tr><td><strong>${c}</strong></td><td>${sids.length}</td><td>${obj.attempts}</td><td>${avgB}</td><td>🔥 ${topC}</td></tr>`;
+        }).join('')}</tbody>`;
+    }
+
     function adjustScore(key, orig, delta) {
       const cur = pendingScoreChanges[key] !== undefined ? pendingScoreChanges[key] : orig;
       const next = cur + delta;
@@ -1152,10 +1296,13 @@
       await reloadDashboard(paperId);
     }
 
-    async function allowRetake(sid, name) {
-      if (!confirm(`確定允許「${name} (${sid})」重新補考本張試卷？`)) return;
+    async function allowRetake(sid, name, deleteRow = false) {
+      const msg = deleteRow
+        ? `確定要「徹底刪除」${name} (${sid}) 在本張試卷的成績列嗎？\n\n刪除後試算表該筆成績會被移除，且學生可以立即重考一次。`
+        : `確定允許「${name} (${sid})」重新補考本張試卷？\n\n系統會將舊成績標記為「已重置補考」（保留備查），並開放該生重新作答。`;
+      if (!confirm(msg)) return;
       const paperId = document.getElementById('reportPaperSelect').value;
-      await callGasApi('resetStudentAttempt', { adminToken, paperId, studentId: sid });
+      await callGasApi('resetStudentAttempt', { adminToken, paperId, studentId: sid, deleteRow });
       await reloadDashboard(paperId);
     }
 
@@ -1178,6 +1325,14 @@
 
     function exportGradesCsv() {
       const paperId = document.getElementById('reportPaperSelect').value;
+      if (dashData && dashData.isPracticePaper) {
+        const rows = [['試卷ID', '學號', '班級', '座號', '姓名', '練習時間', '練習成績', '用時(秒)', '最高連擊']];
+        (dashData.practiceRecords || []).forEach(r => {
+          rows.push([r.paperId, r.studentId, r.className, r.seatNo, r.name, r.submittedAt, r.score, r.timeTaken, r.maxCombo]);
+        });
+        downloadCsv(rows, `${paperId}_練習歷史紀錄.csv`);
+        return;
+      }
       const rows = [['試卷ID', '學號', '班級', '座號', '姓名', '原始分數', '調分(√x×10)', '用時(秒)', '異常次數', '提交時間']];
       dashData.grades.filter(g => g.status !== '已重置補考').forEach(g => {
         const adj = !isNaN(g.score) ? Math.round(Math.sqrt(Math.max(0, g.score)) * 10) : '';
