@@ -309,9 +309,91 @@
       .topbar-wrap, .nav-tabs, .no-print { display: none !important; }
       body { background: white; }
     }
+
+    /* Global Loading Progress Bar, Button Spinner & Toast Feedback */
+    .global-loading-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 4px;
+      z-index: 20000;
+      display: none;
+      background: rgba(37, 99, 235, 0.18);
+      overflow: hidden;
+    }
+    .global-loading-bar::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 42%;
+      background: linear-gradient(90deg, #ff9a44, #fc6076, #2563eb, #10b981);
+      animation: loadingSlide 1.05s infinite ease-in-out;
+    }
+    @keyframes loadingSlide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(300%); }
+    }
+    .btn-spinner {
+      display: inline-block;
+      width: 13px;
+      height: 13px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spinAnim 0.7s linear infinite;
+      vertical-align: middle;
+    }
+    @keyframes spinAnim { to { transform: rotate(360deg); } }
+    .api-busy-pill {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 19999;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+      font-size: 0.88rem;
+      font-weight: 800;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+      border: 2px solid #60a5fa;
+    }
+    .toast-stack {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 20001;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 360px;
+      pointer-events: none;
+    }
+    .toast-item {
+      padding: 11px 16px;
+      border-radius: 14px;
+      font-family: 'Zen Maru Gothic', 'Noto Sans TC', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: #ffffff;
+      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.22);
+      animation: toastPop 0.2s ease;
+    }
+    .toast-item.success { background: linear-gradient(135deg, #059669, #10b981); }
+    .toast-item.info { background: linear-gradient(135deg, #2563eb, #3b82f6); }
+    .toast-item.error { background: linear-gradient(135deg, #dc2626, #ef4444); }
+    @keyframes toastPop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
   </style>
 </head>
 <body>
+  <div id="globalLoadingBar" class="global-loading-bar no-print"></div>
+  <div id="apiBusyPill" class="api-busy-pill no-print"><span class="btn-spinner"></span><span id="apiBusyText">處理中，請稍候...</span></div>
+  <div id="toastStack" class="toast-stack no-print"></div>
   <div id="qHoverCard" class="q-hover-card"></div>
   <!-- 登入與首次認領驗證畫面 -->
   <div id="authScreen">
@@ -764,6 +846,94 @@
 
   <script src="config.js"></script>
   <script>
+    const _rawCallGasApi = window.callGasApi;
+    let _inFlightCount = 0;
+    const _lockedBtns = [];
+    const ACTION_LABELS = {
+      getAdminDashboard: '載入後台資料中...',
+      updateClassDispatch: '更新班級考場設定中...',
+      resetStudentAttempt: '重設學生作答與補考狀態中...',
+      generateTempLoginCode: '產生學生臨時碼中...',
+      updateScoresBatch: '同步批次調分中...',
+      regradePaper: '重算全班分數中...',
+      unlockPaperReview: '切換公布正解狀態中...',
+      getMasterBank: '載入總題庫中...',
+      saveMasterQuestion: '儲存題目中...',
+      importToMasterBank: '批量匯入題庫中...',
+      uploadQuizImage: '上傳圖片到雲端中...',
+      savePaperBlueprint: '儲存試卷組卷中...',
+      deletePaper: '刪除試卷中...',
+      setActivePaper: '切換全域預設試卷中...',
+      previewPaperAsStudent: '載入試卷預覽中...',
+      updateAppSettings: '儲存核心設定中...',
+      checkTimetableDiff: '比對最新課表中...',
+      manageTeacherBindings: '更新教師權限中...',
+      getCacheHealth: '檢查系統連線狀態中...',
+      clearAllSystemCache: '清除快取中...'
+    };
+
+    function showToast(msg, type = 'success', durationMs = 3200) {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const item = document.createElement('div');
+      item.className = 'toast-item ' + type;
+      item.innerText = msg;
+      stack.appendChild(item);
+      setTimeout(() => {
+        item.style.opacity = '0';
+        item.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => item.remove(), 260);
+      }, durationMs);
+    }
+
+    function _releaseLockedButtons() {
+      while (_lockedBtns.length > 0) {
+        const rec = _lockedBtns.pop();
+        if (rec.btn && rec.btn.isConnected) {
+          rec.btn.innerHTML = rec.origHtml;
+          rec.btn.disabled = rec.origDisabled;
+        }
+      }
+    }
+
+    window.callGasApi = async function (action, payload = {}, opts = {}) {
+      if (opts && opts.silent) {
+        return _rawCallGasApi(action, payload);
+      }
+
+      const activeBtn = (!opts.noBtnLock && document.activeElement && document.activeElement.tagName === 'BUTTON' && document.activeElement.classList.contains('btn'))
+        ? document.activeElement
+        : null;
+      if (activeBtn && !activeBtn.dataset.apiLocking) {
+        activeBtn.dataset.apiLocking = '1';
+        _lockedBtns.push({ btn: activeBtn, origHtml: activeBtn.innerHTML, origDisabled: activeBtn.disabled });
+        activeBtn.disabled = true;
+        activeBtn.innerHTML = `<span class="btn-spinner"></span> 處理中...`;
+      }
+
+      _inFlightCount++;
+      document.getElementById('globalLoadingBar').style.display = 'block';
+      document.getElementById('apiBusyPill').style.display = 'flex';
+      document.getElementById('apiBusyText').innerText = ACTION_LABELS[action] || '背景同步處理中...';
+
+      try {
+        return await _rawCallGasApi(action, payload);
+      } finally {
+        _inFlightCount = Math.max(0, _inFlightCount - 1);
+        if (_inFlightCount === 0) {
+          document.getElementById('globalLoadingBar').style.display = 'none';
+          document.getElementById('apiBusyPill').style.display = 'none';
+          _lockedBtns.forEach(r => { if (r.btn) delete r.btn.dataset.apiLocking; });
+          _releaseLockedButtons();
+        }
+      }
+    };
+
+    window.addEventListener('unhandledrejection', ev => {
+      const msg = (ev && ev.reason && ev.reason.message) ? ev.reason.message : String(ev.reason || '發生未預期錯誤');
+      showToast('❌ ' + msg, 'error', 4200);
+    });
+
     let adminToken = '';
     let pendingBindTicket = '';
     let pendingVerifiedEmail = '';
@@ -1049,7 +1219,7 @@
       if (livePollHandle) clearInterval(livePollHandle);
       const on = document.getElementById('liveAutoPoll').checked && document.getElementById('tab-live').style.display !== 'none';
       if (on) {
-        livePollHandle = setInterval(refreshLiveMonitor, 15000);
+        livePollHandle = setInterval(() => refreshLiveMonitor(true), 15000);
       }
     }
 
@@ -1060,7 +1230,7 @@
     }
 
     let latestLivePayload = null;
-    async function refreshLiveMonitor() {
+    async function refreshLiveMonitor(silent = false) {
       if (!adminToken || !currentLiveClass || !dashData) return;
       const paper = getEffectivePaperForClass(currentLiveClass);
       if (!paper || !paper.paperId) return;
@@ -1069,7 +1239,7 @@
           adminToken,
           classCode: currentLiveClass,
           paperId: paper.paperId
-        });
+        }, { silent: silent, noBtnLock: true });
         renderLiveSeats();
       } catch (e) {}
     }
@@ -1125,14 +1295,15 @@
       if (!paper || !paper.paperId) return;
       if (!confirm(`確定要讓「${name} (${sid})」重新考一次嗎？\n\n將清除其目前狀態並標記為允許補考，學生重新登入即可再次作答。`)) return;
       await callGasApi('resetStudentAttempt', { adminToken, paperId: paper.paperId, studentId: sid, deleteRow: false });
-      await refreshLiveMonitor();
+      showToast(`🔓 已開放 ${name} 補考一次`);
+      await refreshLiveMonitor(false);
     }
 
     async function genRescue(sid, name) {
       try {
         const res = await callGasApi('generateTempLoginCode', { adminToken, studentId: sid });
         alert(`學生：${name} (${sid})\n10 分鐘臨時登入碼：${res.tempCode}`);
-      } catch (e) { alert(e.message); }
+      } catch (e) { showToast('❌ ' + e.message, 'error'); }
     }
 
     async function regenClassPin(updateModal = false) {
@@ -1142,9 +1313,13 @@
           adminToken,
           updates: [{ classCode: currentLiveClass, pinCode: newPin }]
         });
-        await reloadDashboard(document.getElementById('reportPaperSelect').value);
+        if (!dashData.dispatch[currentLiveClass]) dashData.dispatch[currentLiveClass] = { paperId: 'FOLLOW_DEFAULT', status: '開放中', pinCode: '', updatedInfo: '' };
+        dashData.dispatch[currentLiveClass].pinCode = newPin;
+        renderPapersAndDispatch();
+        await refreshLiveMonitor(false);
         if (updateModal) document.getElementById('projPinDisplay').innerText = newPin;
-      } catch (e) { alert(e.message); }
+        showToast(`🔑 ${currentLiveClass} 班新 PIN 碼：${newPin}`);
+      } catch (e) { showToast('❌ ' + e.message, 'error'); }
     }
 
     async function toggleClassStatus() {
@@ -1155,8 +1330,12 @@
           adminToken,
           updates: [{ classCode: currentLiveClass, status: next }]
         });
-        await reloadDashboard(document.getElementById('reportPaperSelect').value);
-      } catch (e) { alert(e.message); }
+        if (!dashData.dispatch[currentLiveClass]) dashData.dispatch[currentLiveClass] = { paperId: 'FOLLOW_DEFAULT', status: next, pinCode: '', updatedInfo: '' };
+        dashData.dispatch[currentLiveClass].status = next;
+        renderPapersAndDispatch();
+        await refreshLiveMonitor(false);
+        showToast(`${next === '暫停作答' ? '⏸️' : '▶️'} ${currentLiveClass} 班已切換為「${next}」`);
+      } catch (e) { showToast('❌ ' + e.message, 'error'); }
     }
 
     function openProjector() {
@@ -2307,7 +2486,7 @@
       await callGasApi('updateClassDispatch', { adminToken, updates });
       const saveBtn = document.getElementById('saveDispatchBtn');
       if (saveBtn) saveBtn.className = 'btn btn-accent';
-      alert('班級考場派發已更新！');
+      showToast('✅ 班級考場派發設定已儲存！');
       await reloadDashboard(document.getElementById('reportPaperSelect').value);
     }
 
